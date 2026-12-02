@@ -92,7 +92,13 @@ JSON
     local limit=$((SECONDS + 45))
     if [ "$mode" != corrupt ]; then
         while [ ! -e "$directory/ready" ] && kill -0 "$helper" 2>/dev/null && [ "$SECONDS" -lt "$limit" ]; do sleep .1; done
-        if [ ! -e "$directory/ready" ]; then cat "$case_path/helper.log"; return 1; fi
+        if [ ! -e "$directory/ready" ]; then
+            local ready_rc=0; wait "$helper" || ready_rc=$?; helper=
+            echo "Helper exited ($ready_rc) before creating ready in $mode"
+            cat "$case_path/helper.log" 2>/dev/null || true
+            [ -f "$HARNESS_PORTABLE_DATA_DIRECTORY/update.log" ] && cat "$HARNESS_PORTABLE_DATA_DIRECTORY/update.log"
+            return 1
+        fi
         [ "$(version_of "$installed")" = 2.8.7 ]
         if [ "$mode" != uncommitted ]; then /usr/bin/touch "$directory/commit"; fi
     fi
