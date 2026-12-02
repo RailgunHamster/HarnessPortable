@@ -244,12 +244,21 @@ enum MacUpdateTransition {
 
     static func stage(_ request: MacUpdateRequest, in directory: URL) throws -> URL {
         let fm = FileManager.default
-        let image = directory.appendingPathComponent("update.dmg")
+        let resolvedDirectory = directory.resolvingSymlinksInPath()
+        let image = resolvedDirectory.appendingPathComponent("update.dmg")
         guard request.sha256.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil,
               try digest(image).caseInsensitiveCompare(request.sha256) == .orderedSame else { throw MacUpdateIssue.invalidPackage }
-        let mount = directory.appendingPathComponent("mount")
+        let mount = resolvedDirectory.appendingPathComponent("mount")
         try fm.createDirectory(at: mount, withIntermediateDirectories: false)
-        try command("/usr/bin/hdiutil", ["attach", image.path, "-mountpoint", mount.path, "-readonly", "-nobrowse", "-noautoopen"])
+        for attempt in 1...3 {
+            do {
+                try command("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-noautoopen", "-noverify", "-mountpoint", mount.path, image.path])
+                break
+            } catch {
+                if attempt == 3 { throw error }
+                Thread.sleep(forTimeInterval: 1.0)
+            }
+        }
         defer { try? command("/usr/bin/hdiutil", ["detach", mount.path]) }
         let source = mount.appendingPathComponent("HarnessPortable.app")
         try validate(source, version: request.to)
