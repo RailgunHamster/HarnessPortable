@@ -4,8 +4,25 @@ import argparse, base64, hashlib, http.server, json, pathlib, re, socket, subpro
 parser = argparse.ArgumentParser()
 parser.add_argument('--adb', default='adb'); parser.add_argument('--serial', required=True)
 parser.add_argument('--package', default='com.harness.portable.syncqa'); parser.add_argument('--output', required=True)
+parser.add_argument('--fresh-device', action='store_true', help='Use a fresh QA package in the current user of an explicitly selected physical device')
 options = parser.parse_args()
-assert options.serial.startswith('emulator-') and options.package.endswith('.syncqa'), 'Only an isolated emulator QA package is allowed'
+if not options.package.endswith('.syncqa'):
+    parser.error('A dedicated QA package is required')
+user_args = []
+launch_args = []
+if not options.serial.startswith('emulator-'):
+    if not options.fresh_device or options.package != 'com.harness.portable.syncqa':
+        parser.error('A physical device requires --fresh-device and the exact QA package')
+    shell = ['adb', '-s', options.serial, 'shell']
+    current = subprocess.check_output(shell + ['am', 'get-current-user'], text=True, timeout=10).strip()
+    if not current.isdecimal():
+        parser.error('Could not determine the current Android user')
+    stored = subprocess.check_output(shell + ['run-as', options.package, '--user', current, 'find', '.', '-type', 'f'],
+                                     text=True, timeout=10).splitlines()
+    if any(not path.startswith(('./cache/', './code_cache/')) for path in stored):
+        parser.error('Device QA package has existing data; use a fresh test installation')
+    user_args = ['--user', current]
+    launch_args = ['--ez', 'com.harness.portable.qa.SEMANTIC_INPUT', 'true']
 out = pathlib.Path(options.output); out.mkdir(parents=True, exist_ok=True)
 checks = []; seen_ids = set(); secret_values = ['qa-ssh-credential', 'qa-web-credential', 'qa-dav-credential', 'qa-direct-credential']
 class Checks(list):
@@ -99,11 +116,12 @@ def inspect():
     return tree
 
 try:
-    adb('shell','pm','clear',options.package)
-    adb('shell','pm','grant',options.package,'android.permission.POST_NOTIFICATIONS')
-    adb('shell','am','start','--activity-single-top','-n',options.package+'/com.harness.portable.MainActivity')
+    if not user_args:
+        adb('shell','pm','clear',options.package)
+    adb('shell','pm','grant',*user_args,options.package,'android.permission.POST_NOTIFICATIONS')
+    adb('shell','am','start',*user_args,'--activity-single-top','-n',options.package+'/com.harness.portable.MainActivity',*launch_args)
     time.sleep(1)
-    reply=adb('shell','am','broadcast','--receiver-foreground','-n',options.package+'/com.harness.portable.automation.AutomationReceiver','--es','command','start','--es','token',token,'--es','sessionId',session,'--ei','port','0')
+    reply=adb('shell','am','broadcast',*user_args,'--receiver-foreground','-n',options.package+'/com.harness.portable.automation.AutomationReceiver','--es','command','start','--es','token',token,'--es','sessionId',session,'--ei','port','0')
     match=re.search(r'result=0, data="(\{[^\r\n]+\})"',reply); assert match, 'Protected ADB session failed to start'
     descriptor=json.loads(match.group(1)); host_port=int(adb('forward','tcp:0','tcp:'+str(descriptor['port'])).strip())
     adb('reverse','tcp:'+str(http_port),'tcp:'+str(http_port))
@@ -136,7 +154,8 @@ try:
     act('Settings.Fullscreen','setChecked',value=True); act('Settings.Fullscreen','setChecked',value=False); inspect()
     call('settings.tab',{'value':'sync'}); until(lambda:find('ConfigurationSync.Address')); inspect()
     act('ConfigurationSync.Address','setValue',value=f'http://127.0.0.1:{http_port}/dav/Harness/')
-    act('ConfigurationSync.Username','setValue',value='fixture'); act('ConfigurationSync.Password','setValue',value=secret_values[2])
+    reveal('ConfigurationSync.Username','Settings.Content'); act('ConfigurationSync.Username','setValue',value='fixture')
+    reveal('ConfigurationSync.Password','Settings.Content'); act('ConfigurationSync.Password','setValue',value=secret_values[2])
     reveal('ConfigurationSync.AllowHttp','Settings.Content'); act('ConfigurationSync.AllowHttp','setChecked',value=True)
     reveal('ConfigurationSync.Save','Settings.Content'); act('ConfigurationSync.Save'); assert call('sync.status')['hasPassword']; inspect()
     call('sync.test'); call('sync.run'); assert call('sync.status')['phase']=='success'
@@ -160,6 +179,9 @@ try:
     call('app.connections'); call('library.create',{'kind':'direct'}); until(lambda:find('DirectEditor.Address'))
     url=f'http://127.0.0.1:{http_port}/fixture?token='+secret_values[3]
     act('DirectEditor.Address','setValue',value=url); until(lambda:find('DirectEditor.Address.Menu')); inspect(); act('DirectEditor.Address.Menu','dismiss')
+    # Dismissing the suggestions closes a separate popup window. Its dismissal
+    # callback can finish before Android returns input focus to the editor.
+    until(lambda:any(node.get('activeWindow') for node in find('DirectEditor.Save')))
     inspect(); act('DirectEditor.Save'); until(lambda:len(call('library.list'))==2)
     direct=next(v for v in call('library.list') if v.get('kind')=='direct'); assert 'token' not in direct['url']
     original=[v['key'] for v in call('library.list')]; desired=original[::-1]
@@ -225,7 +247,7 @@ try:
 finally:
     Cloud.release.set(); server.shutdown(); server.server_close()
     if host_port is not None:
-        try: adb('shell','am','broadcast','--receiver-foreground','-n',options.package+'/com.harness.portable.automation.AutomationReceiver','--es','command','stop','--es','sessionId',session)
+        try: adb('shell','am','broadcast',*user_args,'--receiver-foreground','-n',options.package+'/com.harness.portable.automation.AutomationReceiver','--es','command','stop','--es','sessionId',session)
         finally: adb('forward','--remove','tcp:'+str(host_port))
     try: adb('reverse','--remove','tcp:'+str(http_port))
     except Exception: pass

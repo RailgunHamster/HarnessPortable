@@ -73,6 +73,6 @@ Compose 确认框和菜单可通过 `ui.act` 操作或 `app.back` 返回。文�
 
 `scripts/test-fixtures/android-automation/coverage.py` 检查交互控件自己的稳定 ID、新控件类型和手势映射。原生 `AndroidAutomationNativeTests` 用真实 TCP 请求验证文本/选择/IME、切换/范围/长按/展开、模态与可见性、懒加载及会话认证。跨进程 `smoke.py` 驱动完整应用、回环 WebDAV 和网页文件选择，拒绝出现没有稳定 ID 的交互节点或未屏蔽的测试凭据。
 
-测试只允许独立模拟器中的 `.syncqa` 包，使用全新配置和回环服务。构建沿用 `scripts/test-fixtures/config-sync/android-qa.init.gradle`；CI 同时保留同步、密钥存储和大小屏设置布局测试，不使用真实服务器账号，也不安装到使用者的正式应用。
+CI 使用独立模拟器、全新配置和回环服务。用户指定真机时，使用当前系统用户和独立的 `com.harness.portable.syncqa` 测试包。安装全新的 QA 包后，将设备序列号和 `--fresh-device` 传给跨进程夹具。它检查测试包的数据目录，在本次启动中通过 Compose 控件语义填写字段，并抑制软键盘。已有测试数据会让夹具退出。这条路径无需创建用户或切换系统输入法。构建沿用 `scripts/test-fixtures/config-sync/android-qa.init.gradle`；CI 同时保留同步、密钥存储和大小屏设置布局测试，不使用真实服务器账号，也不安装到使用者的正式应用。
 
 Android CI 另运行 `SshAuthenticationTests` 与 `SshHostKeyTests`：回环 SSH 夹具验证密码和交互认证回退、OTP 拒绝、历史主机密钥迁移、真正的密钥变更拒绝，以及实际端口转发。`LibraryOrderNativeTests` 在普通和小屏大字体环境验证保存、取消、滚动及重建后的顺序，并输出浅色和深色截图。
