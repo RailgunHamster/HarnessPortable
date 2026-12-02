@@ -204,6 +204,7 @@ public sealed class ConfigurationSyncService
                 var current = next.Tunnels.FirstOrDefault(p => p.Id == old.Id);
                 if (current == null || !SameIdentity(old, current)) { _app.Secrets.ClearPassword(old.Id); _app.Secrets.ClearAuthInput(old.Id); }
                 else if (old.RemoteHost != current.RemoteHost || old.RemotePort != current.RemotePort) _app.Secrets.ClearAuthInput(old.Id);
+                _app.KnownHosts.RemoveIfUnused(old.SshHost, old.SshPort, next.Tunnels);
             }
             _app.Profiles.Save(next); _app.Settings.Save(settings);
             state.Base = document; state.LastSuccess = DateTimeOffset.UtcNow; JsonFile.Write(_statePath, state);

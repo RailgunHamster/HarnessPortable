@@ -33,7 +33,7 @@ try
     var catalog=await Call("api.describe");
     File.WriteAllText(Path.Combine(output,"api-catalog.json"),catalog.ToJsonString(new(){WriteIndented=true}));
     var names=catalog["methods"]!.AsArray().Select(m=>m!["name"]!.GetValue<string>()).ToHashSet();
-    Check(names.Contains("workspace.tab.move")&&names.Contains("tray.exit")&&names.Contains("ui.wait"),"method discovery includes custom gestures and tray actions");
+    Check(names.Contains("workspace.tab.move")&&names.Contains("tray.exit")&&names.Contains("ui.wait")&&names.Contains("library.resetHostKey"),"method discovery includes custom gestures, host-key reset, and tray actions");
     await Find("MainWindow.SidebarToggleButton");
     await Act("MainWindow.SidebarToggleButton","invoke");
     await Until(async()=>!(await Call("app.state"))["sidebarVisible"]!.GetValue<bool>(),"sidebar collapse");
@@ -199,6 +199,28 @@ try
     remove=await Call("library.delete",new(){["key"]=second});
     await Find("dialog.choice.yes"); await Act("dialog.choice.yes","invoke"); await Job(remove);
     Check((await Call("library.list")).AsArray().Count==1,"confirmed connection deletion closes its tabs and removes the saved profile");
+
+    var tunnelCreate=await Call("library.create",new(){["kind"]="tunnel"});
+    await Find("TunnelEditorWindow.HostBox");
+    await Act("TunnelEditorWindow.NameBox","setValue",new(){["value"]="HostKey Fixture"});
+    await Act("TunnelEditorWindow.HostBox","setValue",new(){["value"]="host-key-fixture.invalid"});
+    await Act("TunnelEditorWindow.SshPortBox","setValue",new(){["value"]="4322"});
+    await Act("TunnelEditorWindow.UserBox","setValue",new(){["value"]="fixture"});
+    await Act("TunnelEditorWindow.SaveButton","invoke"); await Job(tunnelCreate);
+    var tunnelKey=(await Call("library.list")).AsArray().Single(n=>n!["name"]!.GetValue<string>()=="HostKey Fixture")!["key"]!.GetValue<string>();
+    var knownHostsPath=Path.Combine(data,"known_hosts.json");
+    void SeedKnownHost()=>File.WriteAllText(knownHostsPath,JsonSerializer.Serialize(new{Version=1,Hosts=new Dictionary<string,object>{["host-key-fixture.invalid:4322"]=new{Type="ssh-ed25519",KeyBase64="AQIDBA=="}}}));
+    SeedKnownHost();
+    var resetCancel=await Call("library.resetHostKey",new(){["key"]=tunnelKey,["reconnect"]=false});
+    await Find("dialog.choice.no"); await Act("dialog.choice.no","invoke"); await Job(resetCancel);
+    Check(ReadFixtureJson(knownHostsPath)?["Hosts"]?["host-key-fixture.invalid:4322"] is not null,"cancelling host-key reset preserves known_hosts entry");
+    var resetConfirm=await Call("library.resetHostKey",new(){["key"]=tunnelKey,["reconnect"]=false});
+    await Find("dialog.choice.yes"); await Act("dialog.choice.yes","invoke"); await Job(resetConfirm);
+    Check(ReadFixtureJson(knownHostsPath)?["Hosts"]?["host-key-fixture.invalid:4322"] is null,"confirmed library.resetHostKey removes known_hosts entry");
+    SeedKnownHost();
+    var deleteTunnel=await Call("library.delete",new(){["key"]=tunnelKey});
+    await Find("dialog.choice.yes"); await Act("dialog.choice.yes","invoke"); await Job(deleteTunnel);
+    Check(ReadFixtureJson(knownHostsPath)?["Hosts"]?["host-key-fixture.invalid:4322"] is null,"deleting the last tunnel for a host removes its unreferenced known_hosts entry");
     var observed=await Call("events.read");
     Check(observed["events"]!.AsArray().Any(e=>e!["kind"]!.GetValue<string>()=="operation.returned")&&observed["events"]!.AsArray().Any(e=>e!["kind"]!.GetValue<string>()=="profiles.changed"),"event cursors report operations and persisted domain changes");
     await Command("connections.stopAll");

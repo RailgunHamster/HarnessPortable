@@ -25,6 +25,7 @@ struct ConnectionSidebarView: View {
     let onDelete: (TunnelProfile) -> Void
     let onDeleteDirect: (String) -> Void
     let onSettings: () -> Void
+    var onResetHostKey: ((TunnelProfile) -> Void)? = nil
     @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
     @State private var editingProfile: TunnelProfile?
@@ -201,6 +202,7 @@ struct ConnectionSidebarView: View {
         Button(entry.preference.favorite ? "移出常用" : "加入常用") { update(entry.id) { $0.favorite.toggle() } }
         Button("设置分组…") { groupingKey = entry.id; groupName = entry.preference.group; showGroupPrompt = true }
         if let profile = entry.profile, status == .connected || status == .connecting || status == .retrying { Button("断开连接") { tunnels.stop(profile.id) } }
+        if let profile = entry.profile, let onResetHostKey { Button("重置主机密钥…") { onResetHostKey(profile) } }
         Divider()
         Button("删除连接…", role: .destructive) { deleting = entry }
     }

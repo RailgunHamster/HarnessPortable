@@ -16,7 +16,8 @@ public sealed record TunnelInfo(
     TunnelStatus Status = TunnelStatus.Idle,
     string? Message = null,
     int LocalPort = 0,
-    string? AuthUrl = null)
+    string? AuthUrl = null,
+    HostKeyMismatch? HostKeyMismatch = null)
 {
     public static TunnelInfo Stopped(string? message = "隧道已停止") => new(Status: TunnelStatus.Stopped, Message: message);
 }

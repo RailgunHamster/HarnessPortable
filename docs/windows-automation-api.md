@@ -71,7 +71,7 @@ $endpoint = $api.EndpointFile
 | 分区 | 方法 |
 |---|---|
 | 应用/状态 | `app.state`、`app.show`、`app.settings`、`app.fullscreen`、`app.escape`、`app.exit` |
-| 连接库 | `library.list/create/open/edit/delete/favorite/group/move/addMenu`、`connections.stopAll` |
+| 连接库 | `library.list/create/open/edit/delete/resetHostKey/favorite/group/move/addMenu`、`connections.stopAll` |
 | 标签 | `workspace.tab.select/close/rename/duplicate/split/move/switch` |
 | 窗格 | `workspace.pane.maximize/restore/resize` |
 | 布局 | `workspace.layouts`、`workspace.layout.save/load/delete` |

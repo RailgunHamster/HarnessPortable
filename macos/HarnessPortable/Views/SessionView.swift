@@ -388,10 +388,12 @@ struct SessionView: View {
     @ObservedObject var profiles: ProfileStore
     @ObservedObject var tunnels: TunnelManager
     @ObservedObject var webSessions: WebSessionStore
+    var knownHosts: KnownHostsStore? = nil
     let onClose: () -> Void
 
     @State private var authInput = ""
     @State private var authHint: String?
+    @State private var confirmingHostKeyReset = false
 
     @Environment(\.colorScheme) var colorScheme
 
@@ -572,6 +574,13 @@ struct SessionView: View {
                     .multilineTextAlignment(.center)
             }
             HStack {
+                if tunnelInfo.status == .failed,
+                   tunnelInfo.hostKeyMismatch != nil,
+                   profile != nil,
+                   knownHosts != nil {
+                    Button("重新信任新密钥…") { confirmingHostKeyReset = true }
+                        .buttonStyle(DshSecondaryButtonStyle())
+                }
                 if tunnelInfo.status == .failed || tunnelInfo.status == .retrying,
                    let profile {
                     Button("重新连接") { tunnels.start(profile) }
@@ -579,6 +588,18 @@ struct SessionView: View {
                 }
                 Button("关闭标签") { onClose() }
                     .keyboardShortcut(.cancelAction)
+            }
+        }
+        .alert("重新信任主机密钥？", isPresented: $confirmingHostKeyReset) {
+            Button("取消", role: .cancel) {}
+            Button("清除并重连", role: .destructive) {
+                guard let profile, let knownHosts else { return }
+                knownHosts.remove(host: profile.sshHost, port: profile.sshPort)
+                tunnels.start(profile)
+            }
+        } message: {
+            if let profile {
+                Text(KnownHostsStore.formatResetPrompt(displayName: profile.displayName, host: profile.sshHost, port: profile.sshPort, mismatch: tunnelInfo.hostKeyMismatch))
             }
         }
         .padding(28)

@@ -4,7 +4,7 @@ private enum TunnelProcessError: LocalizedError {
     case missingPassword
     case hostResolutionFailed(String)
     case hostKeyScanFailed(String)
-    case hostKeyChanged
+    case hostKeyChanged(HostKeyMismatch?)
     case launchFailed(String)
     case noLocalPort(String)
     case trustStoreUnavailable
@@ -18,7 +18,11 @@ private enum TunnelProcessError: LocalizedError {
             return "无法解析主机名：\(host)"
         case .hostKeyScanFailed(let message):
             return "无法读取服务器主机密钥：\(message)"
-        case .hostKeyChanged:
+        case .hostKeyChanged(let mismatch):
+            if let mismatch {
+                return "服务器主机密钥已改变，拒绝连接（可能存在中间人攻击）\n" +
+                    KnownHostsStore.formatMismatchDetails(mismatch)
+            }
             return "服务器主机密钥已改变，拒绝连接（可能存在中间人攻击）"
         case .launchFailed(let message):
             return message
@@ -147,14 +151,15 @@ final class SSHProcessTunnel {
 
                 let key = try scanHostKey(host: resolution.ip, port: profile.sshPort)
                 appendDiagnostic("scanned type=\(key.type) keyPrefix=\(String(key.base64.prefix(20)))")
-                switch knownHosts.check(host: profile.sshHost, port: profile.sshPort, keyType: key.type, keyBase64: key.base64) {
+                let verification = knownHosts.verify(host: profile.sshHost, port: profile.sshPort, keyType: key.type, keyBase64: key.base64)
+                switch verification.decision {
                 case .trustedNew:
                     appendDiagnostic("knownHosts=trustedNew")
                 case .trustedMatch:
                     appendDiagnostic("knownHosts=trustedMatch")
                 case .changed:
                     appendDiagnostic("knownHosts=changed")
-                    throw TunnelProcessError.hostKeyChanged
+                    throw TunnelProcessError.hostKeyChanged(verification.mismatch)
                 case .unavailable:
                     throw TunnelProcessError.trustStoreUnavailable
                 }
@@ -308,7 +313,7 @@ final class SSHProcessTunnel {
                     return
                 }
                 if errorMessage.localizedCaseInsensitiveContains("host key") {
-                    emit(TunnelInfo(profileID: profile.id, profileName: profile.displayName, status: .failed, message: TunnelProcessError.hostKeyChanged.localizedDescription))
+                    emit(TunnelInfo(profileID: profile.id, profileName: profile.displayName, status: .failed, message: TunnelProcessError.hostKeyChanged(nil).localizedDescription))
                     return
                 }
 
@@ -318,7 +323,10 @@ final class SSHProcessTunnel {
                 let message = error.localizedDescription
                 if let tunnelError = error as? TunnelProcessError {
                     switch tunnelError {
-                    case .hostKeyChanged, .trustStoreUnavailable, .missingPassword:
+                    case .hostKeyChanged(let mismatch):
+                        emit(TunnelInfo(profileID: profile.id, profileName: profile.displayName, status: .failed, message: message, hostKeyMismatch: mismatch))
+                        return
+                    case .trustStoreUnavailable, .missingPassword:
                         emit(TunnelInfo(profileID: profile.id, profileName: profile.displayName, status: .failed, message: message))
                         return
                     default: break
@@ -465,7 +473,7 @@ final class SSHProcessTunnel {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if isHostKeyFailure(message ?? "") {
                 appendDiagnostic("launch hostKeyFailure stderr=\(message ?? "<empty>")")
-                throw TunnelProcessError.hostKeyChanged
+                throw TunnelProcessError.hostKeyChanged(nil)
             }
             appendDiagnostic("launch exited stderr=\(message ?? "<empty>")")
             throw TunnelProcessError.launchFailed(message?.isEmpty == false ? message! : "ssh 进程未能建立转发")

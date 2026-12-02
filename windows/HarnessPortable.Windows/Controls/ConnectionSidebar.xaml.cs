@@ -22,6 +22,7 @@ public sealed class ConnectionRow(ConnectionEntry entry, string detail, Brush br
     public Geometry Icon => Entry.Tunnel is null ? WebIcon : ServerIcon;
     public string Tooltip => Entry.Name + "\n" + Entry.Address + "\n" + Detail;
     public Visibility DisconnectVisibility => canDisconnect ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility TunnelVisibility => Entry.Tunnel is not null ? Visibility.Visible : Visibility.Collapsed;
     private static Geometry FrozenIcon(string path) { var icon = Geometry.Parse(path); icon.Freeze(); return icon; }
 }
 
@@ -37,6 +38,7 @@ public partial class ConnectionSidebar : System.Windows.Controls.UserControl
     public event Action<ConnectionEntry>? EditRequested;
     public event Action<ConnectionEntry>? DeleteRequested;
     public event Action<ConnectionEntry>? DisconnectRequested;
+    public event Action<ConnectionEntry>? ResetHostKeyRequested;
     public event Action? AddRequested;
     public event Action? SettingsRequested;
 
@@ -153,6 +155,7 @@ public partial class ConnectionSidebar : System.Windows.Controls.UserControl
     private void Edit_Click(object sender, RoutedEventArgs e) { if (RowFromMenu(sender) is { } row) EditRequested?.Invoke(row.Entry); }
     private void Delete_Click(object sender, RoutedEventArgs e) { if (RowFromMenu(sender) is { } row) DeleteRequested?.Invoke(row.Entry); }
     private void Disconnect_Click(object sender, RoutedEventArgs e) { if (RowFromMenu(sender) is { } row) DisconnectRequested?.Invoke(row.Entry); }
+    private void ResetHostKey_Click(object sender, RoutedEventArgs e) { if (RowFromMenu(sender) is { } row) ResetHostKeyRequested?.Invoke(row.Entry); }
     private void Favorite_Click(object sender, RoutedEventArgs e) { if (RowFromMenu(sender) is { } row) _library?.Update(row.Entry.Key, p => p.Favorite = !row.Entry.Favorite); }
     private void Group_Click(object sender, RoutedEventArgs e)
     {

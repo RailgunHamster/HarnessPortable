@@ -24,6 +24,7 @@ struct WorkspaceView: View {
     @State private var selectedLayoutName: String?
     @State private var keyMonitor: Any?
     @State private var didStart = false
+    @State private var resettingHostKey: TunnelProfile?
 
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.openWindow) private var openWindow
@@ -47,7 +48,8 @@ struct WorkspaceView: View {
             if !isFullScreen && !preferences.value.connectionSidebarCollapsed {
                 ConnectionSidebarView(profiles: services.profiles, tunnels: services.tunnels, settings: services.settings, workspace: workspace,
                     keychain: services.keychain, onConnect: connect, onReconnect: reconnect, onOpenDirect: openDirect,
-                    onDelete: deleteProfile, onDeleteDirect: deleteDirect, onSettings: { openWindow(id: "settings") })
+                    onDelete: deleteProfile, onDeleteDirect: deleteDirect, onSettings: { openWindow(id: "settings") },
+                    onResetHostKey: { resettingHostKey = $0 })
                 Divider()
             }
             WorkspaceNodeView(
@@ -127,6 +129,33 @@ struct WorkspaceView: View {
             TextField("标签名称", text: $workspace.renameText)
             Button("取消", role: .cancel) { workspace.cancelRename() }
             Button("保存") { workspace.commitRename() }
+        }
+        .alert(
+            (resettingHostKey.flatMap { profile in
+                let state = services.tunnels.state(for: profile.id)
+                return state.status == .failed && state.hostKeyMismatch != nil ? "重新信任主机密钥？" : nil
+            }) ?? "重置主机密钥？",
+            isPresented: Binding(get: { resettingHostKey != nil }, set: { if !$0 { resettingHostKey = nil } })
+        ) {
+            Button("取消", role: .cancel) { resettingHostKey = nil }
+            let shouldReconnect = resettingHostKey.map { profile in
+                let state = services.tunnels.state(for: profile.id)
+                return state.status == .failed && state.hostKeyMismatch != nil
+            } ?? false
+            Button(shouldReconnect ? "清除并重连" : "清除", role: .destructive) {
+                guard let profile = resettingHostKey else { return }
+                resettingHostKey = nil
+                services.knownHosts.remove(host: profile.sshHost, port: profile.sshPort)
+                if shouldReconnect {
+                    reconnect(profile)
+                }
+            }
+        } message: {
+            if let profile = resettingHostKey {
+                let state = services.tunnels.state(for: profile.id)
+                let mismatch = state.status == .failed ? state.hostKeyMismatch : nil
+                Text(KnownHostsStore.formatResetPrompt(displayName: profile.displayName, host: profile.sshHost, port: profile.sshPort, mismatch: mismatch))
+            }
         }
         .alert("无法保存 SSH 密码", isPresented: keychainErrorPresented) {
             Button("确定", role: .cancel) { keychainError = nil }
@@ -341,6 +370,7 @@ struct WorkspaceView: View {
         services.keychain.deletePassword(for: profile.id)
         services.keychain.deleteAuthInput(for: profile.id)
         services.profiles.deleteTunnel(id: profile.id)
+        services.knownHosts.removeIfUnused(host: profile.sshHost, port: profile.sshPort, remainingProfiles: services.profiles.tunnels)
     }
 
     private func openDirect(_ url: String) {
@@ -677,6 +707,7 @@ private struct WorkspacePaneView: View {
                 profiles: services.profiles,
                 tunnels: services.tunnels,
                 webSessions: webSessions,
+                knownHosts: services.knownHosts,
                 onClose: { closeTab(tab.id) }
             )
         } else {

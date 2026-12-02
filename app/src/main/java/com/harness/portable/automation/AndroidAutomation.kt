@@ -212,7 +212,24 @@ object AndroidAutomation {
     fun publicUrl(url: String): String = runCatching {
         com.harness.portable.SharedConfiguration.portableUrl(url)
     }.getOrDefault("")
-    internal fun tunnelState(): JSONObject = TunnelState.flow.value.let { JSONObject().put("profileId", it.profileId ?: JSONObject.NULL).put("status", it.status.name.lowercase()).put("message", it.message ?: JSONObject.NULL).put("localPort", it.localPort) }
+    internal fun tunnelState(): JSONObject = TunnelState.flow.value.let { info ->
+        JSONObject().put("profileId", info.profileId ?: JSONObject.NULL)
+            .put("status", info.status.name.lowercase())
+            .put("message", info.message ?: JSONObject.NULL)
+            .put("localPort", info.localPort)
+            .put("hostKeyChanged", info.hostKeyMismatch != null)
+            .apply {
+                info.hostKeyMismatch?.let { mismatch ->
+                    put("hostKeyMismatch", JSONObject()
+                        .put("host", mismatch.host)
+                        .put("port", mismatch.port)
+                        .put("expectedType", mismatch.expectedType ?: JSONObject.NULL)
+                        .put("expectedFingerprint", mismatch.expectedFingerprint ?: JSONObject.NULL)
+                        .put("presentedType", mismatch.presentedType)
+                        .put("presentedFingerprint", mismatch.presentedFingerprint))
+                }
+            }
+    }
 }
 
 /** Entry point is protected by Android's signature/development DUMP permission (ADB shell). */

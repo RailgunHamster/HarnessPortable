@@ -313,6 +313,31 @@ final class HarnessPortableTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: path, encoding: .utf8), "{truncated")
     }
 
+    func testKnownHostsFingerprintMismatchAndUnusedCleanup() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = KnownHostsStore(path: directory.appendingPathComponent("known_hosts.json"))
+
+        XCTAssertEqual(KnownHostsStore.fingerprint(keyBase64: "AQIDBA=="), "SHA256:n2SnR+G5fxMfq7a0Rylsm28CAeefs8U1bmx36JtqgGo")
+        XCTAssertEqual(store.verify(host: "nuc.ts.net", port: 4322, keyType: "ssh-ed25519", keyBase64: "AQIDBA==").decision, .trustedNew)
+
+        let changed = store.verify(host: "nuc.ts.net", port: 4322, keyType: "ssh-rsa", keyBase64: "CQkJCQ==")
+        XCTAssertEqual(changed.decision, .changed)
+        XCTAssertEqual(changed.mismatch?.expectedType, "ssh-ed25519")
+        XCTAssertEqual(changed.mismatch?.expectedFingerprint, "SHA256:n2SnR+G5fxMfq7a0Rylsm28CAeefs8U1bmx36JtqgGo")
+        XCTAssertEqual(changed.mismatch?.presentedType, "ssh-rsa")
+        XCTAssertEqual(changed.mismatch?.presentedFingerprint, KnownHostsStore.fingerprint(keyBase64: "CQkJCQ=="))
+
+        let shared = TunnelProfile(id: "shared", name: "Shared", sshHost: "NUC.TS.NET", sshPort: 4322, user: "u")
+        XCTAssertFalse(store.removeIfUnused(host: "nuc.ts.net", port: 4322, remainingProfiles: [shared]))
+        XCTAssertEqual(store.check(host: "nuc.ts.net", port: 4322, keyType: "ssh-rsa", keyBase64: "CQkJCQ=="), .changed)
+
+        let otherPort = TunnelProfile(id: "other", name: "Other", sshHost: "nuc.ts.net", sshPort: 22, user: "u")
+        XCTAssertTrue(store.removeIfUnused(host: "nuc.ts.net", port: 4322, remainingProfiles: [otherPort]))
+        XCTAssertEqual(store.check(host: "nuc.ts.net", port: 4322, keyType: "ssh-rsa", keyBase64: "CQkJCQ=="), .trustedNew)
+    }
+
     @MainActor
     func testClosingTunnelTabsRemovesAllSessions() {
         let workspace = WorkspaceStore()

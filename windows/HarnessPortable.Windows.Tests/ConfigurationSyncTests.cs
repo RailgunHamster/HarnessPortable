@@ -102,6 +102,26 @@ public sealed class ConfigurationSyncTests : IDisposable
         var remote = JsonNode.Parse(cloud.Document!)!; remote["entries"]!["tunnel:qa-1"]!["sshHost"] = "other.invalid"; cloud.Document = remote.ToJsonString();
         await a.Sync.RunAsync(); Assert.Equal("success", a.Sync.Phase); Assert.False(a.Secrets.HasPassword("qa-1")); Assert.Equal("", a.Profiles.FindTunnel("qa-1")!.IdentityFile);
     }
+    [Fact] public async Task SyncChangeOrDeleteCleansUnusedKnownHostsWithoutTouchingSharedHost()
+    {
+        await using var cloud = new WebDavFixture(); var a = Device("a");
+        var sharedA = Profile("shared-a") with { SshHost = "shared.invalid", SshPort = 4322 };
+        var sharedB = Profile("shared-b") with { SshHost = "shared.invalid", SshPort = 4322 };
+        var solo = Profile("solo") with { SshHost = "solo.invalid", SshPort = 4322 };
+        a.Profiles.SaveTunnels([sharedA, sharedB, solo]);
+        a.KnownHosts.Check("shared.invalid", 4322, "ssh-ed25519", [1, 2, 3]);
+        a.KnownHosts.Check("solo.invalid", 4322, "ssh-ed25519", [4, 5, 6]);
+        a.Sync.Configure(new(cloud.Url, "", false, true)); await a.Sync.RunAsync();
+
+        var remote = JsonNode.Parse(cloud.Document!)!;
+        remote["entries"]!.AsObject().Remove("tunnel:shared-a");
+        remote["entries"]!.AsObject().Remove("tunnel:solo");
+        cloud.Document = remote.ToJsonString();
+
+        await a.Sync.RunAsync(); Assert.Equal("success", a.Sync.Phase);
+        Assert.Equal(HostKeyDecision.Changed, a.KnownHosts.Check("shared.invalid", 4322, "ssh-ed25519", [9, 9, 9]));
+        Assert.Equal(HostKeyDecision.TrustedNew, a.KnownHosts.Check("solo.invalid", 4322, "ssh-ed25519", [9, 9, 9]));
+    }
     [Fact] public async Task StaleResolutionAndCorruptCloudNeverReplaceLocalConfiguration()
     {
         await using var cloud = new WebDavFixture(); var a = Device("a"); a.Profiles.SaveTunnels([Profile()]); a.Sync.Configure(new(cloud.Url, "", false, true)); await a.Sync.RunAsync();

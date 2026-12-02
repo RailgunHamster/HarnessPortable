@@ -29,7 +29,7 @@ public partial class MainWindow
         void ProfilesChanged()=>surface.Events.Publish("profiles.changed");
         void SettingsChanged()=>surface.Events.Publish("settings.changed");
         void UpdatesChanged()=>surface.Events.Publish("updates.changed",new(){["busy"]=_services.Updates.Busy,["progress"]=_services.Updates.Progress,["canApply"]=_services.Updates.CanApply});
-        void TunnelChanged(TunnelInfo info)=>surface.Events.Publish("tunnel.changed",new(){["profileId"]=info.ProfileId,["status"]=info.Status.ToString().ToLowerInvariant(),["localPort"]=info.LocalPort});
+        void TunnelChanged(TunnelInfo info)=>surface.Events.Publish("tunnel.changed",new(){["profileId"]=info.ProfileId,["status"]=info.Status.ToString().ToLowerInvariant(),["localPort"]=info.LocalPort,["hostKeyChanged"]=info.HostKeyMismatch is not null});
         surface.Track(()=>_services.Profiles.Changed+=ProfilesChanged,()=>_services.Profiles.Changed-=ProfilesChanged);
         surface.Track(()=>_services.Settings.Changed+=SettingsChanged,()=>_services.Settings.Changed-=SettingsChanged);
         surface.Track(()=>_services.Updates.StateChanged+=UpdatesChanged,()=>_services.Updates.StateChanged-=UpdatesChanged);
@@ -64,6 +64,13 @@ public partial class MainWindow
         { var entry = ApiConnection(a.String("key")); if (entry.Tunnel is { } tunnel) ConnectTunnel(tunnel); else OpenDirectSession(entry.Url!); });
         Command("library.edit", "Open the same connection editor used by the UI.", ["key"], a => EditConnection(ApiConnection(a.String("key"))));
         Command("library.delete", "Request deletion through the normal confirmation dialog.", ["key"], a => DeleteConnection(ApiConnection(a.String("key"))));
+        Command("library.resetHostKey", "Clear a tunnel's saved SSH host key through the normal confirmation dialog.", ["key", "reconnect"], a =>
+        {
+            var entry = ApiConnection(a.String("key"));
+            if (entry.Tunnel is not { } tunnel) throw new AutomationFault("invalid_arguments", "Only SSH tunnel connections have saved host keys.");
+            var reconnect = a["reconnect"] is not null ? a.Boolean("reconnect") : _services.Tunnels.GetState(tunnel.Id).HostKeyMismatch is not null;
+            ResetHostKey(tunnel, reconnect);
+        }, ["reconnect"]);
         Command("library.favorite", "Set favorite using the same connection-library service.", ["key", "enabled"], a =>
         { var entry = ApiConnection(a.String("key")); _connectionLibrary!.Update(entry.Key, p => p.Favorite = a.Boolean("enabled")); });
         Command("library.group", "Set connection group using the same connection-library service.", ["key", "group"], a =>
@@ -141,7 +148,7 @@ public partial class MainWindow
                 ["profileId"] = (d.Content as SessionView)?.ProfileId
             }).ToArray())
         }).ToArray()),
-        ["tunnels"] = JsonSerializer.SerializeToNode(_services.Profiles.LoadTunnels().Select(p=>_services.Tunnels.GetState(p.Id)).Select(t => new { t.ProfileId, status=t.Status.ToString().ToLowerInvariant(), t.LocalPort }), AutomationApi.JsonOptions),
+        ["tunnels"] = JsonSerializer.SerializeToNode(_services.Profiles.LoadTunnels().Select(p=>_services.Tunnels.GetState(p.Id)).Select(t => new { t.ProfileId, status=t.Status.ToString().ToLowerInvariant(), t.LocalPort, hostKeyChanged=t.HostKeyMismatch is not null, t.HostKeyMismatch }), AutomationApi.JsonOptions),
         ["updates"] = new JsonObject { ["busy"] = _services.Updates.Busy, ["availableVersion"] = _services.Updates.AvailableVersion, ["canApply"] = _services.Updates.CanApply, ["progress"] = _services.Updates.Progress }
     };
 }

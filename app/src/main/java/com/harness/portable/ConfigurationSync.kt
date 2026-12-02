@@ -141,6 +141,7 @@ internal class ConfigurationSync private constructor(private val ctx: Context) {
             val incoming = next.firstOrNull { it.id == old.id }
             if (incoming == null || !sameIdentity(old, incoming)) { SecureStore.clearPassword(ctx, old.id); SecureStore.clearAuthInput(ctx, old.id) }
             else if (old.remoteHost != incoming.remoteHost || old.remotePort != incoming.remotePort) SecureStore.clearAuthInput(ctx, old.id)
+            TofuHostKeyRepository(ctx).removeIfUnused(old.sshHost, old.sshPort, next)
         }
         val tunnelsJson = JSONArray()
         for (p in next) tunnelsJson.put(JSONObject().put("id", p.id).put("name", p.name).put("host", p.sshHost).put("port", p.sshPort).put("user", p.user).put("remote_host", p.remoteHost).put("remote_port", p.remotePort).put("local_port", p.localPort).put("auth_mode", p.authMode).put("identity_file", p.identityFile).put("systemd_unit", p.systemdUnit).put("systemd_scope", p.systemdScope).put("systemd_log_path", p.systemdLogPath))

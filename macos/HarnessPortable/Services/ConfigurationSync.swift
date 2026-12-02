@@ -15,6 +15,7 @@ final class ConfigurationSync: ObservableObject {
     private let profiles: ProfileStore
     private let settings: SettingsStore
     private let keychain: KeychainStore
+    private let knownHosts: KnownHostsStore?
     private let stateFile: URL
     private let journalFile: URL
     private let secretPrefix: String
@@ -30,8 +31,8 @@ final class ConfigurationSync: ObservableObject {
     private var stateValid = true
     private struct State: Codable { var options = WebDavOptions(); var base = ""; var lastSuccess: Date? }
     private struct Journal: Codable { let profiles: ProfileConfig; let settings: AppSettings; let state: State }
-    init(profiles: ProfileStore, settings: SettingsStore, keychain: KeychainStore, directory: URL = AppPaths.dataDirectory, secretPrefix: String = "#webdav-sync:") {
-        self.profiles = profiles; self.settings = settings; self.keychain = keychain; self.secretPrefix = secretPrefix
+    init(profiles: ProfileStore, settings: SettingsStore, keychain: KeychainStore, knownHosts: KnownHostsStore? = nil, directory: URL = AppPaths.dataDirectory, secretPrefix: String = "#webdav-sync:") {
+        self.profiles = profiles; self.settings = settings; self.keychain = keychain; self.knownHosts = knownHosts; self.secretPrefix = secretPrefix
         stateFile = directory.appendingPathComponent("settings-sync.json"); journalFile = directory.appendingPathComponent("settings-sync-rollback.json")
         do {
             try recover()
@@ -196,6 +197,7 @@ final class ConfigurationSync: ObservableObject {
                 if let current = next.tunnels.first(where: { $0.id == old.id }), sameIdentity(old, current) {
                     if old.remoteHost != current.remoteHost || old.remotePort != current.remotePort { keychain.deleteAuthInput(for: old.id) }
                 } else { keychain.deletePassword(for: old.id); keychain.deleteAuthInput(for: old.id) }
+                knownHosts?.removeIfUnused(host: old.sshHost, port: old.sshPort, remainingProfiles: next.tunnels)
             }
             try profiles.replaceForSync(next); try settings.replaceForSync(preferences)
             var updated = state; updated.base = String(data: try JSONSerialization.data(withJSONObject: doc, options: [.sortedKeys]), encoding: .utf8)!; updated.lastSuccess = Date()

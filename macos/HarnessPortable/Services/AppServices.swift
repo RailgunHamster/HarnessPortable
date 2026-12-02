@@ -25,7 +25,7 @@ final class AppServices: ObservableObject {
         knownHosts = KnownHostsStore()
         tunnels = TunnelManager(keychain: keychain, knownHosts: knownHosts)
         updater = UpdateService(settings: settings)
-        sync = ConfigurationSync(profiles: profiles, settings: settings, keychain: keychain)
+        sync = ConfigurationSync(profiles: profiles, settings: settings, keychain: keychain, knownHosts: knownHosts)
         sync.startAutoSync()
         settings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subscriptions)
         profiles.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subscriptions)

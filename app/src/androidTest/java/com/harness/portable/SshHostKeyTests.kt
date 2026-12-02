@@ -88,7 +88,7 @@ class SshHostKeyTests {
         val port = fixturePort()
         val changedPort = InstrumentationRegistry.getArguments().getString("ssh_changed_fixture")!!.toInt()
         clean()
-        val repository = TofuHostKeyRepository(ctx)
+        val repository = TofuHostKeyRepository(ctx, "host-key-regression", 22221)
         try {
             val old = session(port, repository, "rsa-sha2-512")
             old.connect(10000); val pin = old.hostKey.key; old.disconnect()
@@ -97,6 +97,12 @@ class SshHostKeyTests {
                 val error = runCatching { changed.connect(10000) }.exceptionOrNull()
                 assertTrue(error.toString(), error is JSchException && error.message.orEmpty().contains("HostKey has been changed"))
                 assertEquals(pin, repository.getHostKey(alias, null).single().key)
+                val mismatch = repository.lastMismatch
+                assertNotNull(mismatch)
+                assertTrue(mismatch!!.expectedFingerprint.orEmpty().startsWith("SHA256:"))
+                assertTrue(mismatch.presentedFingerprint.startsWith("SHA256:"))
+                assertFalse(repository.removeIfUnused("host-key-regression", 22221, listOf(TunnelProfile(id = "shared", name = "shared", sshHost = "host-key-regression", sshPort = 22221, user = "fixture"))))
+                assertTrue(repository.removeIfUnused("host-key-regression", 22221, emptyList()))
             } finally { changed.disconnect() }
         } finally { clean() }
     }

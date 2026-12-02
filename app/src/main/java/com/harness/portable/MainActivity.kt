@@ -170,6 +170,12 @@ internal sealed interface ActiveTarget {
     data class Tunnel(val profileId: String, val name: String) : ActiveTarget
 }
 
+private data class ResetHostKeyRequest(
+    val profile: TunnelProfile,
+    val reconnect: Boolean,
+    val mismatch: HostKeyMismatch?
+)
+
 @Composable
 fun AppRoot() {
     val ctx = LocalContext.current
@@ -206,6 +212,7 @@ fun AppRoot() {
     var screen by rememberSaveable { mutableStateOf(if (restoredProfile != null) "browser" else "connections") }
     var settingsReturn by rememberSaveable { mutableStateOf("connections") }
     var switchingTo by remember { mutableStateOf<ActiveTarget?>(null) }
+    var resetHostKeyRequest by remember { mutableStateOf<ResetHostKeyRequest?>(null) }
     val uiPreferences = rememberUiPreferences()
     val configSync = remember { ConfigurationSync.get(ctx) }
     val syncState by configSync.state.collectAsState()
@@ -327,6 +334,17 @@ fun AppRoot() {
     }
 
     fun openSettings() { settingsReturn = screen; screen = "settings" }
+    fun requestResetHostKey(profile: TunnelProfile, reconnect: Boolean) {
+        val mismatch = tunnelInfo.hostKeyMismatch?.takeIf {
+            tunnelInfo.profileId == profile.id && tunnelInfo.status == TunnelState.Status.FAILED
+        }
+        resetHostKeyRequest = ResetHostKeyRequest(profile, reconnect, mismatch)
+    }
+    fun confirmResetHostKey(request: ResetHostKeyRequest) {
+        TofuHostKeyRepository(ctx).removeForTarget(request.profile.sshHost, request.profile.sshPort)
+        resetHostKeyRequest = null
+        if (request.reconnect) connectTunnel(request.profile, forceRestart = true)
+    }
     AutomationOperations(
         AndroidReadOperation("app.state", "Application navigation and redacted connection state") {
             JSONObject().put("screen", screen).put("orientation", orientation.storage).put("tunnel", AndroidAutomation.tunnelState())
@@ -346,6 +364,20 @@ fun AppRoot() {
             when {
                 tunnel != null -> requestTarget(ActiveTarget.Tunnel(tunnel.id, tunnel.name))
                 direct != null -> requestTarget(ActiveTarget.Direct(direct))
+                else -> fail("not_found", "Connection is unavailable")
+            }; true
+        },
+        AndroidOperation("library.resetHostKey", "Ask for confirmation before clearing a tunnel's saved SSH host key", setOf("key", "reconnect")) { args ->
+            val key = args.requiredString("key")
+            val tunnel = tunnels.firstOrNull { "tunnel:" + it.id == key }
+            val direct = directs.firstOrNull { AndroidAutomation.directKey(it) == key }
+            when {
+                tunnel != null -> {
+                    val reconnect = if (args.has("reconnect")) args.requiredBoolean("reconnect")
+                    else (tunnelInfo.profileId == tunnel.id && tunnelInfo.hostKeyMismatch != null)
+                    requestResetHostKey(tunnel, reconnect)
+                }
+                direct != null -> fail("invalid_argument", "Only SSH tunnel connections have saved host keys")
                 else -> fail("not_found", "Connection is unavailable")
             }; true
         },
@@ -395,7 +427,8 @@ fun AppRoot() {
                 onToggleOrientation = { orientation = orientation.next() },
                 onChangeServer = { screen = "connections" },
                 onOpenSettings = { openSettings() }, onDisconnect = { disconnectCurrent() },
-                onReconnect = { tunnel?.let { t -> tunnels.firstOrNull { it.id == t.profileId }?.let { connectTunnel(it, forceRestart = true) } } })
+                onReconnect = { tunnel?.let { t -> tunnels.firstOrNull { it.id == t.profileId }?.let { connectTunnel(it, forceRestart = true) } } },
+                onTrustChangedHostKey = { tunnel?.let { t -> tunnels.firstOrNull { it.id == t.profileId }?.let { requestResetHostKey(it, reconnect = true) } } })
         }
 
         SettingsScreen(tunnels = tunnels, directs = directs,
@@ -417,7 +450,11 @@ fun AppRoot() {
             onDeleteTunnel = { profile ->
                 tunnels.removeAll { it.id == profile.id }; ProfileStore.saveTunnels(ctx, tunnels)
                 SecureStore.clearPassword(ctx, profile.id); SecureStore.clearAuthInput(ctx, profile.id); SshIdentityFiles.deleteManaged(ctx, profile.id, profile.identityFile)
+                TofuHostKeyRepository(ctx).removeIfUnused(profile.sshHost, profile.sshPort, tunnels)
                 if (tunnelInfo.profileId == profile.id || (target as? ActiveTarget.Tunnel)?.profileId == profile.id || pending?.id == profile.id) disconnectCurrent()
+            },
+            onResetHostKey = { profile ->
+                requestResetHostKey(profile, reconnect = tunnelInfo.profileId == profile.id && tunnelInfo.hostKeyMismatch != null)
             },
             onConnectDirect = { requestTarget(ActiveTarget.Direct(it)) },
             onAddDirect = { url -> directs.remove(url); directs.add(0, url); ProfileStore.saveDirect(ctx, directs) },
@@ -433,8 +470,35 @@ fun AppRoot() {
             ConnectingScreen(info = if (tunnelInfo.profileId == profile.id) tunnelInfo else TunnelState.Info(profileId = profile.id, profileName = profile.name, status = TunnelState.Status.CONNECTING),
                 profile = profile, onCancel = { disconnectCurrent() },
                 onReturnToConnections = { screen = "connections" },
-                onRetry = { connectTunnel(profile, forceRestart = true) }, onChangePassword = { passwordFor = profile })
+                onRetry = { connectTunnel(profile, forceRestart = true) }, onChangePassword = { passwordFor = profile },
+                onTrustChangedHostKey = { requestResetHostKey(profile, reconnect = true) })
         }
+    }
+
+    resetHostKeyRequest?.let { req ->
+        val title = if (req.mismatch != null) "重新信任主机密钥？" else "重置主机密钥？"
+        AutomationAlertDialog(
+            onDismissRequest = { resetHostKeyRequest = null },
+            title = { Text(title) },
+            text = { Text(SshHostKeys.formatResetPrompt(req.profile.name, req.profile.sshHost, req.profile.sshPort, req.mismatch)) },
+            confirmButton = {
+                TextButton(
+                    onClick = { confirmResetHostKey(req) },
+                    modifier = Modifier.automationId("HostKeyReset.Confirm")
+                ) { Text(if (req.mismatch != null) "清除并重连" else "清除", color = LocalDsh.current.danger) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { resetHostKeyRequest = null },
+                    modifier = Modifier.automationId("HostKeyReset.Cancel")
+                ) { Text("取消") }
+            },
+            shape = DshCardShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.automationId("HostKeyReset.Dialog")
+        )
     }
 
     switchingTo?.let { next ->
@@ -521,7 +585,8 @@ internal fun ConnectingScreen(
     onCancel: () -> Unit,
     onReturnToConnections: () -> Unit,
     onRetry: () -> Unit,
-    onChangePassword: () -> Unit
+    onChangePassword: () -> Unit,
+    onTrustChangedHostKey: (() -> Unit)? = null
 ) {
     val dsh = LocalDsh.current
     val minActionWidth = 112.dp * LocalDensity.current.fontScale
@@ -614,6 +679,14 @@ internal fun ConnectingScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         maxItemsInEachRow = 2
                     ) {
+                        if (info.hostKeyMismatch != null && onTrustChangedHostKey != null) {
+                            OutlinedButton(
+                                onClick = onTrustChangedHostKey,
+                                modifier = Modifier.weight(1f).widthIn(min = minActionWidth).automationId("Connecting.TrustHostKey"),
+                                shape = DshControlShape,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = dsh.danger)
+                            ) { Text("重新信任新密钥") }
+                        }
                         if (SshFailureDetails.offersPasswordChange(info.message)) {
                             OutlinedButton(
                                 onClick = onChangePassword,

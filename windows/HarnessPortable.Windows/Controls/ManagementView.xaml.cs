@@ -24,6 +24,7 @@ public partial class ManagementView : System.Windows.Controls.UserControl
         public System.Windows.Media.Brush StatusBrush { get; init; } = System.Windows.Media.Brushes.Green;
         public Visibility StatusVisibility { get; init; } = Visibility.Collapsed;
         public Visibility StopVisibility { get; init; } = Visibility.Collapsed;
+        public Visibility HostKeyChangedVisibility { get; init; } = Visibility.Collapsed;
     }
 
     /// <summary>
@@ -161,6 +162,9 @@ public partial class ManagementView : System.Windows.Controls.UserControl
                     ? Visibility.Visible
                     : Visibility.Collapsed,
                 StopVisibility = active ? Visibility.Visible : Visibility.Collapsed,
+                HostKeyChangedVisibility = state.Status == TunnelStatus.Failed && state.HostKeyMismatch is not null
+                    ? Visibility.Visible
+                    : Visibility.Collapsed,
             });
         }
 
@@ -505,10 +509,56 @@ public partial class ManagementView : System.Windows.Controls.UserControl
         var profiles = _services.Profiles.LoadTunnels();
         profiles.RemoveAll(p => p.Id == item.Profile.Id);
         _services.Profiles.SaveTunnels(profiles);
+        _services.KnownHosts.RemoveIfUnused(item.Profile.SshHost, item.Profile.SshPort, profiles);
         _services.Secrets.ClearPassword(item.Profile.Id);
         _services.Secrets.ClearAuthInput(item.Profile.Id);
 
         RefreshLists();
+    }
+
+    private void TunnelResetHostKey_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not TunnelListItem item)
+        {
+            return;
+        }
+
+        var state = _services.Tunnels.GetState(item.Profile.Id);
+        var mismatch = state.Status == TunnelStatus.Failed ? state.HostKeyMismatch : null;
+        var owner = Window.GetWindow(this);
+        var confirm = HarnessPortable.Windows.Automation.AutomationDialogs.Show(
+            owner,
+            KnownHostsStore.FormatResetPrompt(item.Profile.DisplayName, item.Profile.SshHost, item.Profile.SshPort, mismatch),
+            mismatch is not null ? "重新信任主机密钥" : "重置主机密钥",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            _services.KnownHosts.Remove(item.Profile.SshHost, item.Profile.SshPort);
+        }
+        catch (Exception ex) when (ex is System.IO.InvalidDataException or System.IO.IOException)
+        {
+            HarnessPortable.Windows.Automation.AutomationDialogs.Show(
+                owner,
+                ex.Message,
+                "重置主机密钥失败",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error,
+                MessageBoxResult.OK);
+            return;
+        }
+
+        if (mismatch is not null)
+        {
+            TunnelConnectRequested?.Invoke(item.Profile);
+        }
     }
 
     private async void DirectInput_DropDownOpened(object sender, EventArgs e)

@@ -16,6 +16,7 @@ struct ManagementView: View {
     let onDelete: (TunnelProfile) -> Void
 
     @State private var editingProfile: TunnelProfile?
+    @State private var resettingHostKey: TunnelProfile?
     @State private var directInput = ""
     @State private var section = 0
 
@@ -242,6 +243,21 @@ struct ManagementView: View {
                 editingProfile = nil
             }
         }
+        .alert("重新信任主机密钥？", isPresented: Binding(get: { resettingHostKey != nil }, set: { if !$0 { resettingHostKey = nil } })) {
+            Button("取消", role: .cancel) { resettingHostKey = nil }
+            Button("清除并重连", role: .destructive) {
+                guard let profile = resettingHostKey else { return }
+                resettingHostKey = nil
+                knownHosts.remove(host: profile.sshHost, port: profile.sshPort)
+                onConnect(profile)
+            }
+        } message: {
+            if let profile = resettingHostKey {
+                let state = tunnels.state(for: profile.id)
+                let mismatch = state.status == .failed ? state.hostKeyMismatch : nil
+                Text(KnownHostsStore.formatResetPrompt(displayName: profile.displayName, host: profile.sshHost, port: profile.sshPort, mismatch: mismatch))
+            }
+        }
     }
 
     @ViewBuilder
@@ -276,8 +292,7 @@ struct ManagementView: View {
             }
             if isHostKeyFailure(state.message) {
                 Button {
-                    knownHosts.remove(host: profile.sshHost, port: profile.sshPort)
-                    onConnect(profile)
+                    resettingHostKey = profile
                 } label: {
                     Image(systemName: "checkmark.shield")
                 }

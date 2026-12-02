@@ -44,6 +44,7 @@ public partial class MainWindow
         ConnectionLibraryView.OpenRequested += entry => { if (entry.Tunnel is { } profile) ConnectTunnel(profile); else if (entry.Url is { } url) OpenDirectSession(url); };
         ConnectionLibraryView.EditRequested += EditConnection;
         ConnectionLibraryView.DeleteRequested += DeleteConnection;
+        ConnectionLibraryView.ResetHostKeyRequested += entry => { if (entry.Tunnel is { } profile) ResetHostKey(profile, _services.Tunnels.GetState(profile.Id).HostKeyMismatch is not null); };
         ConnectionLibraryView.DisconnectRequested += entry => { if (entry.Tunnel is { } profile) _services.Tunnels.Stop(profile.Id); };
         ConnectionLibraryView.AddRequested += ShowAddMenu;
         ConnectionLibraryView.SettingsRequested += ShowSettings;
@@ -163,7 +164,9 @@ public partial class MainWindow
         if (entry.Tunnel is { } profile)
         {
             _pendingProfiles.Remove(profile.Id); _services.Tunnels.Stop(profile.Id); CloseTunnelDocs(profile.Id);
-            _services.Profiles.SaveTunnels(_services.Profiles.LoadTunnels().Where(p => p.Id != profile.Id));
+            var remaining = _services.Profiles.LoadTunnels().Where(p => p.Id != profile.Id).ToList();
+            _services.Profiles.SaveTunnels(remaining);
+            _services.KnownHosts.RemoveIfUnused(profile.SshHost, profile.SshPort, remaining);
             _services.Secrets.ClearPassword(profile.Id); _services.Secrets.ClearAuthInput(profile.Id);
         }
         else if (entry.Url is { } url)
@@ -175,6 +178,36 @@ public partial class MainWindow
         settings.ConnectionOrder.RemoveAll(key => key == entry.Key);
         if (entry.Url is not null) settings.DirectAuthModes.Remove(entry.Url);
         _services.Settings.Save(settings);
+    }
+    private void ResetHostKey(TunnelProfile profile, bool reconnectAfterReset)
+    {
+        var state = _services.Tunnels.GetState(profile.Id);
+        var mismatch = state.Status == TunnelStatus.Failed ? state.HostKeyMismatch : null;
+        if (HarnessPortable.Windows.Automation.AutomationDialogs.Show(this,
+            KnownHostsStore.FormatResetPrompt(profile.DisplayName, profile.SshHost, profile.SshPort, mismatch),
+            mismatch is not null ? "重新信任主机密钥" : "重置主机密钥",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            _services.KnownHosts.Remove(profile.SshHost, profile.SshPort);
+        }
+        catch (Exception ex) when (ex is System.IO.InvalidDataException or System.IO.IOException)
+        {
+            HarnessPortable.Windows.Automation.AutomationDialogs.Show(this, ex.Message, "重置主机密钥失败",
+                MessageBoxButton.OK, MessageBoxImage.Error, MessageBoxResult.OK);
+            return;
+        }
+        if (reconnectAfterReset)
+        {
+            if (!EnsurePassword(profile)) return;
+            _services.Tunnels.Stop(profile.Id, announce: false);
+            _pendingProfiles[profile.Id] = profile;
+            _services.Tunnels.Start(profile.Id);
+        }
+        else
+        {
+            StatusText.Text = $"已清除 {profile.SshHost}:{profile.SshPort} 的主机密钥记录";
+        }
     }
     private void SplitWorkspace_Click(object sender, RoutedEventArgs e)
     {

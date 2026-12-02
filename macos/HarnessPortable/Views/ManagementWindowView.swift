@@ -109,5 +109,6 @@ struct ManagementWindowView: View {
         services.keychain.deletePassword(for: profile.id)
         services.keychain.deleteAuthInput(for: profile.id)
         services.profiles.deleteTunnel(id: profile.id)
+        services.knownHosts.removeIfUnused(host: profile.sshHost, port: profile.sshPort, remainingProfiles: services.profiles.tunnels)
     }
 }

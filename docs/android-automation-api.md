@@ -33,7 +33,7 @@ $endpoint = $session.EndpointFile
 | --- | --- |
 | `ui.tree/find/actions/act` | 原生控件快照、选择、动作目录及语义操作 |
 | `app.state/back/show/exit/settings/connections/orientation` | 导航、返回、方向及窗口生命周期 |
-| `library.list/create/edit/delete/favorite/open` | 链接库操作；删除和切换保留正常确认流程 |
+| `library.list/create/edit/delete/resetHostKey/favorite/open` | 链接库操作；删除和切换保留正常确认流程 |
 | `library.order.open/reorder` | 打开排序界面，或用完整 `keys` 数组保存 SSH / 直连混合顺序 |
 | `connections.stopAll` | 通过正常应用操作断开连接 |
 | `network.status/resolve` | 当前网络与 DNS、主机名解析；不修改连接配置 |

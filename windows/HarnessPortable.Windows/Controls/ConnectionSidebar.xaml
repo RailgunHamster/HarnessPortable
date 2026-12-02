@@ -115,6 +115,7 @@
                             <MenuItem Header="设置分组…" Click="Group_Click" AutomationProperties.AutomationId="ConnectionSidebar.Group_Click"/>
                             <Separator/>
                             <MenuItem Header="断开连接" Click="Disconnect_Click" Visibility="{Binding DisconnectVisibility}" AutomationProperties.AutomationId="ConnectionSidebar.Disconnect_Click"/>
+                            <MenuItem Header="重置主机密钥…" Click="ResetHostKey_Click" Visibility="{Binding TunnelVisibility}" AutomationProperties.AutomationId="ConnectionSidebar.ResetHostKey_Click"/>
                             <MenuItem Header="删除连接…" Click="Delete_Click" AutomationProperties.AutomationId="ConnectionSidebar.Delete_Click"/>
                         </ContextMenu></Grid.ContextMenu>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="26"/></Grid.ColumnDefinitions>

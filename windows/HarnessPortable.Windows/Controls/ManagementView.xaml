@@ -129,6 +129,10 @@
                                         </Border>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource DshRowButton}" Content="重新信任…"
+                                                Tag="{Binding}" Click="TunnelResetHostKey_Click"
+                                                Visibility="{Binding HostKeyChangedVisibility}"
+                                                AutomationProperties.AutomationId="ManagementView.TunnelTrustHostKey_Click"/>
                                         <Button Style="{StaticResource DshRowPrimaryButton}" Content="{Binding PrimaryActionLabel}"
                                                 Tag="{Binding}" Click="TunnelConnect_Click" AutomationProperties.AutomationId="ManagementView.TunnelConnect_Click"/>
                                         <Button Style="{StaticResource DshRowButton}" Content="停止"
@@ -144,6 +148,8 @@
                                                               Click="TunnelEdit_Click" AutomationProperties.AutomationId="ManagementView.TunnelEdit_Click"/>
                                                     <MenuItem Header="复制本地地址" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                               Click="CopyLocalUrl_Click" AutomationProperties.AutomationId="ManagementView.TunnelCopyUrlMenu_Click"/>
+                                                    <MenuItem Header="重置主机密钥…" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                              Click="TunnelResetHostKey_Click" AutomationProperties.AutomationId="ManagementView.TunnelResetHostKey_Click"/>
                                                     <Separator/>
                                                     <MenuItem Header="删除隧道…" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                               Foreground="{DynamicResource DshDangerText}"

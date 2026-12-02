@@ -227,7 +227,8 @@ public sealed partial class TunnelEngine
                     _resources = resources;
                 }
                 SshClient? client = null;
-                string? hostKeyProblem = null;
+                var hostKeyProblem = (string?)null;
+                HostKeyMismatch? hostKeyMismatch = null;
 
                 List<PrivateKeyFile> keyFiles = [];
                 try
@@ -312,9 +313,16 @@ public sealed partial class TunnelEngine
                     {
                         try
                         {
-                            var decision = _knownHosts.Check(profile.SshHost, profile.SshPort, e.HostKeyName, e.HostKey);
-                            e.CanTrust = decision != HostKeyDecision.Changed;
-                            if (!e.CanTrust) hostKeyProblem = "服务器主机密钥已改变，拒绝连接（可能存在中间人攻击）";
+                            var verification = _knownHosts.Verify(profile.SshHost, profile.SshPort, e.HostKeyName, e.HostKey);
+                            e.CanTrust = verification.Decision != HostKeyDecision.Changed;
+                            if (!e.CanTrust)
+                            {
+                                hostKeyMismatch = verification.Mismatch;
+                                hostKeyProblem = hostKeyMismatch is null
+                                    ? "服务器主机密钥已改变，拒绝连接（可能存在中间人攻击）"
+                                    : "服务器主机密钥已改变，拒绝连接（可能存在中间人攻击）\n" +
+                                      KnownHostsStore.FormatMismatchDetails(hostKeyMismatch);
+                            }
                         }
                         catch (Exception ex)
                         {
@@ -459,7 +467,8 @@ public sealed partial class TunnelEngine
                     if (!string.IsNullOrEmpty(hostKeyProblem))
                     {
                         Publish(generation, new TunnelInfo(
-                            profile.Id, profile.DisplayName, TunnelStatus.Failed, hostKeyProblem));
+                            profile.Id, profile.DisplayName, TunnelStatus.Failed, hostKeyProblem,
+                            HostKeyMismatch: hostKeyMismatch));
                         MarkTerminated(generation);
                         return;
                     }

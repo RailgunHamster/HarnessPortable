@@ -45,6 +45,7 @@ public partial class SessionView : System.Windows.Controls.UserControl
     public event Action? FullScreenToggleRequested;
     public event Action? EscapeRequested;
     public event Action? ReconnectRequested;
+    public event Action? TrustChangedHostKeyRequested;
     public event Action? WorkspaceStateChanged;
 
     public string? ProfileId => _profile?.Id;
@@ -398,15 +399,19 @@ public partial class SessionView : System.Windows.Controls.UserControl
         _tunnelWasDown = true;
         if (info.Status == TunnelStatus.Stopped) ParkDisconnectedPage();
 
-        OverlayTitle.Text = info.Status switch
-        {
-            TunnelStatus.Failed => "连接失败",
-            TunnelStatus.Idle => "尚未连接",
-            TunnelStatus.Stopped => "隧道已停止",
-            TunnelStatus.Retrying => "隧道中断，正在重连…",
-            _ => "正在连接…",
-        };
+        var hostKeyChanged = info.Status == TunnelStatus.Failed && info.HostKeyMismatch is not null;
+        OverlayTitle.Text = hostKeyChanged
+            ? "服务器主机密钥已改变"
+            : info.Status switch
+            {
+                TunnelStatus.Failed => "连接失败",
+                TunnelStatus.Idle => "尚未连接",
+                TunnelStatus.Stopped => "隧道已停止",
+                TunnelStatus.Retrying => "隧道中断，正在重连…",
+                _ => "正在连接…",
+            };
         OverlayMessage.Text = info.Message ?? (info.Status == TunnelStatus.Idle ? "点击连接以启动此工作区的 SSH 隧道。" : "");
+        OverlayTrustHostKeyButton.Visibility = hostKeyChanged ? Visibility.Visible : Visibility.Collapsed;
         OverlayReconnectButton.Content = info.Status == TunnelStatus.Idle ? "连接" : "重新连接";
         OverlayReconnectButton.Visibility = info.Status is TunnelStatus.Idle or TunnelStatus.Failed or TunnelStatus.Retrying or TunnelStatus.Stopped
             ? Visibility.Visible
@@ -502,6 +507,7 @@ public partial class SessionView : System.Windows.Controls.UserControl
                 CompleteScriptDialog(false, updateVisibility: false);
                 OverlayTitle.Text = "浏览器连接中断";
                 OverlayMessage.Text = "点击恢复网页重新打开当前标签。";
+                OverlayTrustHostKeyButton.Visibility = Visibility.Collapsed;
                 OverlayReconnectButton.Content = "恢复";
                 OverlayReconnectButton.Visibility = Visibility.Visible;
                 StatusOverlay.Visibility = Visibility.Visible;
@@ -548,6 +554,7 @@ public partial class SessionView : System.Windows.Controls.UserControl
             if (_shutdown || !ReferenceEquals(WebView, browser)) return;
             OverlayTitle.Text = "浏览器初始化失败";
             OverlayMessage.Text = ex.Message;
+            OverlayTrustHostKeyButton.Visibility = Visibility.Collapsed;
             OverlayReconnectButton.Visibility = Visibility.Collapsed;
             OverlayReturnButton.Content = "关闭标签";
             StatusOverlay.Visibility = Visibility.Visible;
@@ -942,11 +949,19 @@ public partial class SessionView : System.Windows.Controls.UserControl
         }
     }
 
+    public void RequestTrustChangedHostKey()
+    {
+        if (_shutdown || !_isTunnel) return;
+        TrustChangedHostKeyRequested?.Invoke();
+    }
+
     private async void OverlayReconnect_Click(object sender, RoutedEventArgs e)
     {
         if (_browserFailed) await RecoverBrowserAsync();
         else RequestReconnect();
     }
+
+    private void OverlayTrustHostKey_Click(object sender, RoutedEventArgs e) => RequestTrustChangedHostKey();
 
     private void OverlayReturn_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
 

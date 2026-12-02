@@ -18,7 +18,8 @@ object TunnelState {
         /** Local loopback port actually bound for forwarding (0 = none). */
         val localPort: Int = 0,
         /** Verified launch-token URL fetched from the server (NSSM mode), if any. */
-        val authUrl: String? = null
+        val authUrl: String? = null,
+        val hostKeyMismatch: HostKeyMismatch? = null
     )
 
     private val _flow = MutableStateFlow(Info())

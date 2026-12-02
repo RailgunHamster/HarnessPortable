@@ -211,7 +211,11 @@ public partial class MainWindow : Window
         else if (info.ProfileId is not null &&
                  info.Status is TunnelStatus.Failed or TunnelStatus.Stopped)
         {
-            _pendingProfiles.Remove(info.ProfileId);
+            var hadPending = _pendingProfiles.Remove(info.ProfileId, out var failedPending);
+            if (hadPending && failedPending is not null && info.Status == TunnelStatus.Failed && info.HostKeyMismatch is not null)
+            {
+                OpenOrFocusTunnelSession(failedPending, failedPending.LocalPort);
+            }
         }
 
         RefreshStatusBar();
@@ -896,6 +900,11 @@ public partial class MainWindow : Window
             if (view.ProfileId is not { } id || _services.Profiles.FindTunnel(id) is not { } profile || !EnsurePassword(profile)) return;
             _services.Tunnels.Stop(id);
             _services.Tunnels.Start(id);
+        };
+        view.TrustChangedHostKeyRequested += () =>
+        {
+            if (view.ProfileId is not { } id || _services.Profiles.FindTunnel(id) is not { } profile) return;
+            ResetHostKey(profile, reconnectAfterReset: true);
         };
         view.AppFullScreenActive = _isFullScreen;
         view.PaneMaximized = IsPaneMaximized;

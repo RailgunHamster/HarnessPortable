@@ -104,7 +104,8 @@ internal fun WebViewScreen(
     visible: Boolean = true,
     fullScreen: Boolean = false,
     onOpenSettings: () -> Unit = {},
-    onDisconnect: () -> Unit = onChangeServer
+    onDisconnect: () -> Unit = onChangeServer,
+    onTrustChangedHostKey: (() -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     val localDensity = LocalDensity.current
@@ -369,6 +370,15 @@ internal fun WebViewScreen(
                                         color = dsh.textTertiary,
                                         textAlign = TextAlign.Center
                                     )
+                                }
+                                if (tunnelInfo.hostKeyMismatch != null && onTrustChangedHostKey != null) {
+                                    OutlinedButton(
+                                        onClick = onTrustChangedHostKey,
+                                        shape = DshControlShape,
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            contentColor = dsh.danger
+                                        ),
+                                        modifier = Modifier.automationId("Browser.TrustHostKey")) { Text("重新信任新密钥") }
                                 }
                                 OutlinedButton(
                                     onClick = onReconnect,

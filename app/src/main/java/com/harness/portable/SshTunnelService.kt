@@ -342,6 +342,7 @@ class SshTunnelService : Service() {
         while (g == generation) {
             holdRuntimeLocks()
             var s: Session? = null
+            var hostKeyRepo: TofuHostKeyRepository? = null
             try {
                 Log.d(TAG, "connecting ${p.user}@${p.sshHost}:${p.sshPort} -> ${p.remoteHost}:${p.remotePort} (local ${p.localPort})")
                 stage("reading credentials")
@@ -353,7 +354,8 @@ class SshTunnelService : Service() {
                 stage("building session")
 
                 val jsch = JSch()
-                jsch.setHostKeyRepository(TofuHostKeyRepository(this))
+                hostKeyRepo = TofuHostKeyRepository(this, p.sshHost, p.sshPort)
+                jsch.setHostKeyRepository(hostKeyRepo)
                 if (identity.isNotEmpty()) {
                     val added = try {
                         jsch.addIdentity(identity)
@@ -486,10 +488,18 @@ class SshTunnelService : Service() {
                     }
 
                     hostKeyChanged -> {
+                        val mismatch = hostKeyRepo?.lastMismatch
+                        val detail = if (mismatch != null) {
+                            "服务器主机密钥已改变，拒绝连接（可能存在中间人攻击）\n" +
+                                SshHostKeys.formatMismatchDetails(mismatch)
+                        } else {
+                            "服务器主机密钥已改变，拒绝连接（可能存在中间人攻击）"
+                        }
                         TunnelState.set(
                             TunnelState.Info(
                                 p.id, p.name, TunnelState.Status.FAILED,
-                                "服务器主机密钥已改变，拒绝连接（可能存在中间人攻击）"
+                                detail,
+                                hostKeyMismatch = mismatch
                             )
                         )
                         updateNotification("${p.name} 主机密钥改变，已拒绝")
@@ -686,11 +696,19 @@ class SshTunnelService : Service() {
  * yields CHANGED, which makes JSch abort the connection (MITM protection).
  */
 @SuppressLint("ApplySharedPref") // Identity changes must be durable before accepting the SSH connection.
-internal class TofuHostKeyRepository(appContext: android.content.Context) : HostKeyRepository {
+internal class TofuHostKeyRepository(
+    appContext: android.content.Context,
+    private val profileHost: String? = null,
+    private val profilePort: Int = 22
+) : HostKeyRepository {
 
     private val prefs = appContext.getSharedPreferences(
         "harness_portable_known_hosts", android.content.Context.MODE_PRIVATE
     )
+
+    @Volatile
+    var lastMismatch: HostKeyMismatch? = null
+        private set
 
     private fun prefKey(host: String, type: String) = "hk_${host}_$type"
     private fun identityKey(host: String) = "hk2_$host"
@@ -698,6 +716,7 @@ internal class TofuHostKeyRepository(appContext: android.content.Context) : Host
         "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521")
 
     override fun check(host: String?, key: ByteArray?): Int {
+        lastMismatch = null
         if (host == null || key == null) return HostKeyRepository.CHANGED
         return try {
             val hk = HostKey(host, key)
@@ -705,9 +724,35 @@ internal class TofuHostKeyRepository(appContext: android.content.Context) : Host
             val blob = hk.getKey()
             val identity = "$type:$blob"
             val stored = prefs.getString(identityKey(host), null)
-            if (stored != null) return if (stored == identity) HostKeyRepository.OK else HostKeyRepository.CHANGED
+            if (stored != null) {
+                if (stored == identity) return HostKeyRepository.OK
+                val storedType = stored.substringBefore(':').ifBlank { null }
+                val storedBlob = stored.substringAfter(':', "")
+                lastMismatch = HostKeyMismatch(
+                    host = profileHost ?: host,
+                    port = profilePort,
+                    hostKeyAlias = host,
+                    expectedType = storedType,
+                    expectedFingerprint = SshHostKeys.fingerprintFromBase64(storedBlob),
+                    presentedType = type,
+                    presentedFingerprint = SshHostKeys.fingerprint(key)
+                )
+                return HostKeyRepository.CHANGED
+            }
             val legacy = legacyTypes.mapNotNull { algorithm -> prefs.getString(prefKey(host, algorithm), null)?.let { algorithm to it } }
-            if (legacy.isNotEmpty() && legacy.none { it.first == type && it.second == blob }) return HostKeyRepository.CHANGED
+            if (legacy.isNotEmpty() && legacy.none { it.first == type && it.second == blob }) {
+                val (expectedType, expectedBlob) = legacy.first()
+                lastMismatch = HostKeyMismatch(
+                    host = profileHost ?: host,
+                    port = profilePort,
+                    hostKeyAlias = host,
+                    expectedType = expectedType,
+                    expectedFingerprint = SshHostKeys.fingerprintFromBase64(expectedBlob),
+                    presentedType = type,
+                    presentedFingerprint = SshHostKeys.fingerprint(key)
+                )
+                return HostKeyRepository.CHANGED
+            }
             if (prefs.edit().putString(identityKey(host), identity).commit()) HostKeyRepository.OK else HostKeyRepository.CHANGED
         } catch (e: Exception) {
             // Unreadable or unpersisted identities must not expand trust.
@@ -728,6 +773,34 @@ internal class TofuHostKeyRepository(appContext: android.content.Context) : Host
             else legacyTypes.forEach { editor.remove(prefKey(host, it)) }
             editor.commit()
         }
+    }
+
+    fun removeForTarget(host: String, port: Int) {
+        val trimmed = host.trim()
+        if (trimmed.isEmpty()) return
+        val targets = buildSet {
+            add(SshHostKeys.alias(trimmed, port))
+            if (port == 22) add("[$trimmed]:22")
+        }
+        val matchingKeys = prefs.all.keys.filter { key ->
+            val targetName = when {
+                key.startsWith("hk2_") -> key.removePrefix("hk2_")
+                key.startsWith("hk_") -> legacyTypes.firstOrNull { key.endsWith("_$it") }
+                    ?.let { key.removePrefix("hk_").removeSuffix("_$it") }
+                else -> null
+            }
+            targetName != null && targets.any { it.equals(targetName, ignoreCase = true) }
+        }
+        if (matchingKeys.isEmpty()) return
+        val editor = prefs.edit()
+        matchingKeys.forEach { editor.remove(it) }
+        editor.commit()
+    }
+
+    fun removeIfUnused(host: String, port: Int, remainingProfiles: List<TunnelProfile>): Boolean {
+        if (host.isBlank() || SshHostKeys.isHostUsedByAny(host, port, remainingProfiles)) return false
+        removeForTarget(host, port)
+        return true
     }
 
     override fun remove(host: String?, type: String?, parsedData: ByteArray?) {

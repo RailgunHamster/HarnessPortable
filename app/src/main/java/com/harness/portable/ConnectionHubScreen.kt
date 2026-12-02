@@ -52,7 +52,8 @@ fun SettingsScreen(
     activeStatus: String = "", onResumeCurrent: () -> Unit = {}, onDisconnectCurrent: () -> Unit = {},
     onOpenSettings: () -> Unit = {}, onBackSettings: () -> Unit = {}, onManageConnections: () -> Unit = {},
     onUpdateDirect: (String, String) -> Unit = { old, new -> onDeleteDirect(old); onAddDirect(new) },
-    onSaveAndConnectTunnel: (TunnelProfile) -> Unit = onConnectTunnel
+    onSaveAndConnectTunnel: (TunnelProfile) -> Unit = onConnectTunnel,
+    onResetHostKey: (TunnelProfile) -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val prefs = remember { UiPreferences.prefs(ctx) }
@@ -274,7 +275,8 @@ fun SettingsScreen(
                         PhoneConnectionRow(entry, entry.key in favorites, entry.profile != null && entry.profile.id == runningTunnelId,
                             onOpen = { entry.profile?.let(onConnectTunnel) ?: entry.url?.let(onConnectDirect) },
                             onEdit = { editEntry(entry) }, onDelete = { askDelete(entry) },
-                            onFavorite = { setFavorite(entry.key, entry.key !in favorites) })
+                            onFavorite = { setFavorite(entry.key, entry.key !in favorites) },
+                            onResetHostKey = entry.profile?.let { profile -> { onResetHostKey(profile) } })
                     }
                     item("add") {
                         Box {
@@ -426,7 +428,8 @@ private fun HubHeading(text: String) { Text(text, style = MaterialTheme.typograp
 
 @Composable
 private fun PhoneConnectionRow(entry: PhoneConnection, favorite: Boolean, running: Boolean,
-    onOpen: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onFavorite: () -> Unit) {
+    onOpen: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onFavorite: () -> Unit,
+    onResetHostKey: (() -> Unit)? = null) {
     val dsh = LocalDsh.current
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).dshCard(), verticalAlignment = Alignment.CenterVertically) {
@@ -446,6 +449,9 @@ private fun PhoneConnectionRow(entry: PhoneConnection, favorite: Boolean, runnin
             AutomationDropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.automationId("Library.Entry.Menu", AndroidAutomation.dataKey(entry.key))) {
                 DropdownMenuItem(text = { Text("编辑连接") }, onClick = { menu = false; onEdit() }, modifier = Modifier.automationId("Library.Entry.Edit", AndroidAutomation.dataKey(entry.key)))
                 DropdownMenuItem(text = { Text(if (favorite) "移出常用" else "加入常用") }, onClick = { menu = false; onFavorite() }, modifier = Modifier.automationId("Library.Entry.Favorite", AndroidAutomation.dataKey(entry.key)))
+                if (entry.profile != null && onResetHostKey != null) {
+                    DropdownMenuItem(text = { Text("重置主机密钥") }, onClick = { menu = false; onResetHostKey() }, modifier = Modifier.automationId("Library.Entry.ResetHostKey", AndroidAutomation.dataKey(entry.key)))
+                }
                 DropdownMenuItem(text = { Text("删除连接", color = dsh.danger) }, onClick = { menu = false; onDelete() }, modifier = Modifier.automationId("Library.Entry.Delete", AndroidAutomation.dataKey(entry.key)))
             }
         }
