@@ -33,7 +33,7 @@ public partial class ManagementWindow : Window
         try
         {
             Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(
-                "pack://application:,,,/HarnessPortable;component/Assets/HarnessPortable.png",
+                "pack://application:,,,/HarnessPortable.Ui.Wpf;component/Assets/HarnessPortable.png",
                 UriKind.Absolute));
         }
         catch

@@ -137,7 +137,7 @@ public sealed class AuditRegressionTests : IDisposable
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             var document = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Fixtures", "MainWindow.xaml"));
             var canvasMarkup = new XElement(document.Descendants(ns + "Canvas").Single(element => (string?)element.Attribute(x + "Name") == "TabDragOverlay"));
-            var markup = $"<Grid xmlns='{ns}' xmlns:x='{x}'><Grid.Resources><ResourceDictionary Source='pack://application:,,,/HarnessPortable;component/Themes/Modern.xaml'/></Grid.Resources>{canvasMarkup}</Grid>";
+            var markup = $"<Grid xmlns='{ns}' xmlns:x='{x}'><Grid.Resources><ResourceDictionary Source='pack://application:,,,/HarnessPortable.Ui.Wpf;component/Themes/Modern.xaml'/></Grid.Resources>{canvasMarkup}</Grid>";
             var root = (Grid)XamlReader.Parse(markup);
             var canvas = (Canvas)root.FindName("TabDragOverlay");
             canvas.Visibility = Visibility.Visible;

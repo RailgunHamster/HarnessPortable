@@ -21,7 +21,9 @@ gradle.taskGraph.whenReady {
     }
 }
 
+val kernelNdkVersion = "28.2.13676358"
 android {
+    ndkVersion = kernelNdkVersion
     namespace = "com.harness.portable"
     compileSdk = 36
 
@@ -56,6 +58,7 @@ android {
         compose = true
     }
     packaging.resources.excludes += "META-INF/versions/**/OSGI-INF/MANIFEST.MF"
+    sourceSets.getByName("main").java.srcDir("src/uiCompose/java")
     sourceSets.getByName("main").assets.srcDir(rootProject.file("shared"))
     sourceSets.getByName("test").resources.srcDir(rootProject.file("spec/fixtures"))
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("spec/fixtures"))
@@ -70,7 +73,45 @@ android {
     }
 }
 
+// Package one kernel per supported ABI. build/ holds only the finished JNI
+// libraries; Cargo intermediates never enter the APK.
+val kernelAbis = mapOf(
+    "arm64-v8a" to ("aarch64-linux-android" to "aarch64-linux-android"),
+    "armeabi-v7a" to ("armv7-linux-androideabi" to "armv7a-linux-androideabi"),
+    "x86" to ("i686-linux-android" to "i686-linux-android"),
+    "x86_64" to ("x86_64-linux-android" to "x86_64-linux-android")
+)
+val kernelJni = layout.buildDirectory.dir("generated/kernel/jniLibs")
+val ndkDirectory = androidComponents.sdkComponents.sdkDirectory.map { it.dir("ndk/$kernelNdkVersion") }
+val kernelDir = rootProject.file("kernel")
+val kernelTasks = kernelAbis.map { (abi, triples) ->
+    val (target, clangTarget) = triples
+    tasks.register<Exec>("buildKernel" + abi.replace("-", "").replace("_", "")) {
+        inputs.files(fileTree(kernelDir) { include("Cargo.*", "src/**") })
+        inputs.property("ndkVersion", kernelNdkVersion)
+        val library = kernelJni.map { it.file("$abi/libharness_kernel.so") }
+        outputs.file(library)
+        val buildDir = layout.buildDirectory.dir("rust")
+        workingDir(kernelDir)
+        commandLine("cargo", "build", "--locked", "--lib", "--release", "--target", target, "--target-dir", buildDir.get().asFile)
+        doFirst {
+            val windows = System.getProperty("os.name").startsWith("Windows")
+            val host = if (windows) "windows-x86_64" else if (System.getProperty("os.name").startsWith("Mac")) "darwin-x86_64" else "linux-x86_64"
+            val compiler = ndkDirectory.get().asFile.resolve("toolchains/llvm/prebuilt/$host/bin/" + clangTarget + "24-clang" + if (windows) ".cmd" else "")
+            environment("CARGO_TARGET_" + target.uppercase().replace('-', '_') + "_LINKER", compiler.absolutePath)
+        }
+        doLast {
+            val dest = library.get().asFile
+            dest.parentFile.mkdirs()
+            buildDir.get().asFile.resolve("$target/release/libharness_kernel.so").copyTo(dest, overwrite = true)
+        }
+    }
+}
+android.sourceSets.getByName("main").jniLibs.srcDir(kernelJni)
+tasks.named("preBuild").configure { dependsOn(kernelTasks) }
+
 dependencies {
+    implementation(project(":android-ui-api"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

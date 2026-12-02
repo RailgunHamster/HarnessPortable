@@ -2,7 +2,7 @@ import XCTest
 import Network
 import CFNetwork
 import CryptoKit
-@testable import HarnessPortable
+@testable import HarnessPortableUi
 
 final class UpdateProxyTests: XCTestCase {
     func testLegacyDefaultAndPreferenceRoundTrip() throws {

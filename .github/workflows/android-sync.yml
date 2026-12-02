@@ -2,9 +2,9 @@ name: Android native API, settings and WebDAV sync
 
 on:
   push:
-    paths: ['app/**', 'settings.gradle.kts', 'spec/fixtures/**', 'spec/android-ui-api-gestures.json', 'scripts/*HarnessAndroidApi.ps1', 'scripts/test-fixtures/config-sync/**', 'scripts/test-fixtures/android-automation/**', 'scripts/test-fixtures/ssh-*.py', '.github/workflows/android-sync.yml']
+    paths: ['app/**', 'android-ui-api/**', 'build.gradle.kts', 'kernel/**', 'shared/ui-plugins.json', 'scripts/test-fixtures/ui-plugins/**', 'settings.gradle.kts', 'spec/fixtures/**', 'spec/android-ui-api-gestures.json', 'scripts/*HarnessAndroidApi.ps1', 'scripts/test-fixtures/config-sync/**', 'scripts/test-fixtures/android-automation/**', 'scripts/test-fixtures/ssh-*.py', '.github/workflows/android-sync.yml']
   pull_request:
-    paths: ['app/**', 'settings.gradle.kts', 'spec/fixtures/**', 'spec/android-ui-api-gestures.json', 'scripts/*HarnessAndroidApi.ps1', 'scripts/test-fixtures/config-sync/**', 'scripts/test-fixtures/android-automation/**', 'scripts/test-fixtures/ssh-*.py', '.github/workflows/android-sync.yml']
+    paths: ['app/**', 'android-ui-api/**', 'build.gradle.kts', 'kernel/**', 'shared/ui-plugins.json', 'scripts/test-fixtures/ui-plugins/**', 'settings.gradle.kts', 'spec/fixtures/**', 'spec/android-ui-api-gestures.json', 'scripts/*HarnessAndroidApi.ps1', 'scripts/test-fixtures/config-sync/**', 'scripts/test-fixtures/android-automation/**', 'scripts/test-fixtures/ssh-*.py', '.github/workflows/android-sync.yml']
   workflow_dispatch:
 
 permissions:
@@ -24,10 +24,11 @@ jobs:
             echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
             echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           fi
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
           test -e /dev/kvm
           sudo chmod 666 /dev/kvm
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'platforms;android-36' 'system-images;android-34;google_apis;x86_64' 'emulator'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;28.2.13676358' 'platform-tools' 'platforms;android-36' 'system-images;android-34;google_apis;x86_64' 'emulator'
       - name: Unit tests, lint, and isolated QA packages
         shell: bash
         run: |
@@ -66,6 +67,8 @@ jobs:
           adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
           adb -s emulator-5554 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           verification_failed=0
+          timeout 120 adb -s emulator-5554 shell am instrument -w -e class com.harness.portable.PlatformUiNativeTests com.harness.portable.syncqa.test/androidx.test.runner.AndroidJUnitRunner | tee artifacts/android-sync/ui-plugin.log || verification_failed=1
+          grep -F 'OK (1 test)' artifacts/android-sync/ui-plugin.log || verification_failed=1
           python3 -m venv "$RUNNER_TEMP/ssh-fixtures"
           "$RUNNER_TEMP/ssh-fixtures/bin/pip" install 'paramiko==3.5.1'
           "$RUNNER_TEMP/ssh-fixtures/bin/python" -u scripts/test-fixtures/ssh-authentication-server.py > artifacts/android-sync/ssh-auth-server.log 2>&1 &

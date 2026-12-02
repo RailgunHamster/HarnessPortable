@@ -72,16 +72,11 @@ struct HarnessPortableApp: App {
     }
 }
 
-@main
+@_cdecl("hp_ui_run_v1")
 @MainActor
-enum HarnessPortableEntry {
-    static func main() {
-        if let request = MacUpdateTransition.helperRequest(CommandLine.arguments) {
-            MacUpdateTransition.runHelper(request)
-        } else {
-            HarnessPortableApp.main()
-        }
-    }
+public func runHarnessPortableUI() -> Int32 {
+    HarnessPortableApp.main()
+    return 0
 }
 
 @MainActor

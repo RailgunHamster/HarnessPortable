@@ -35,3 +35,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "harness-portable"
 include(":app")
+include(":android-ui-api")

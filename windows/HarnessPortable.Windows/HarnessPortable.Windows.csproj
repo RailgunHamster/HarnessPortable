@@ -1,35 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UseWPF>true</UseWPF>
-    <UseWindowsForms>true</UseWindowsForms>
-    <RootNamespace>HarnessPortable.Windows</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <AssemblyName>HarnessPortable</AssemblyName>
     <ApplicationIcon>Assets\HarnessPortable.ico</ApplicationIcon>
-    <StartupObject>HarnessPortable.Windows.Program</StartupObject>
-    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <KernelDir>$(MSBuildProjectDirectory)\..\..\kernel</KernelDir>
   </PropertyGroup>
-
   <ItemGroup>
-    <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="..\..\NOTICE" Link="NOTICE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Resource Include="Assets\HarnessPortable.ico" />
-    <Resource Include="Assets\HarnessPortable.png" />
-    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" Link="CHANGELOG.md" />
-    <EmbeddedResource Include="..\..\shared\systemd-auth.sh" LogicalName="systemd-auth.sh" Link="systemd-auth.sh" />
-    <EmbeddedResource Include="..\HarnessPortable.UpdateSplash\HarnessPortableUpdateSplash.cs" LogicalName="UpdateSplash.Source" />
-    <EmbeddedResource Include="..\HarnessPortable.UpdateSplash\logo.png" LogicalName="UpdateSplash.Logo" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Dirkster.AvalonDock" Version="5.0.0" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4129.50" />
-    <PackageReference Include="SSH.NET" Version="2026.0.0" />
+    <Compile Include="Program.cs" />
+    <Content Include="..\..\LICENSE;..\..\NOTICE;..\..\shared\ui-plugins.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(KernelDir)\target\x86_64-pc-windows-msvc\release\harness_kernel.dll" Link="harness_kernel.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="..\HarnessPortable.Ui.Wpf\HarnessPortable.Ui.Wpf.csproj" />
     <PackageReference Include="Velopack" Version="1.2.0" />
   </ItemGroup>
-
+  <Target Name="BuildKernel" BeforeTargets="PrepareForBuild">
+    <Exec WorkingDirectory="$(KernelDir)" Command="cargo build --lib --locked --release --target x86_64-pc-windows-msvc --target-dir target" />
+  </Target>
 </Project>

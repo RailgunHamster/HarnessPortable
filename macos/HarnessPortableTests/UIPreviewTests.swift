@@ -1,7 +1,7 @@
 import XCTest
 import SwiftUI
 import AppKit
-@testable import HarnessPortable
+@testable import HarnessPortableUi
 
 final class UIPreviewTests: XCTestCase {
     @MainActor

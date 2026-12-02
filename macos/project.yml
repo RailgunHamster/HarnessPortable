@@ -17,10 +17,14 @@ targets:
     type: application
     platform: macOS
     sources:
-      - path: HarnessPortable
-        excludes:
-          - Resources/**
-          - Info.plist
+      - path: Host
+      - path: HarnessPortable/Services/MacUpdateTransition.swift
+      - path: HarnessPortable/Services/MacUpdateLog.swift
+      - path: HarnessPortable/Services/AppPaths.swift
+      - path: HarnessPortable/Theme/DshTheme.swift
+      - path: HarnessPortable/Views/MacUpdateSplashView.swift
+      - path: ../shared/ui-plugins.json
+        buildPhase: resources
       - path: HarnessPortable/Resources/Assets.xcassets
         buildPhase: resources
       - path: HarnessPortable/Resources/HarnessPortable.icns
@@ -33,8 +37,13 @@ targets:
         buildPhase: resources
     dependencies:
       - sdk: AppKit.framework
-      - sdk: WebKit.framework
-      - sdk: Security.framework
+      - target: HarnessPortableUi
+        link: false
+        embed: true
+    preBuildScripts:
+      - name: Build Rust kernel
+        script: bash "$SRCROOT/build-kernel.sh"
+        basedOnDependencyAnalysis: false
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -42,9 +51,30 @@ targets:
         INFOPLIST_FILE: HarnessPortable/Info.plist
         # The updater runs a standalone copy of the executable outside the app.
         ENABLE_DEBUG_DYLIB: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        SWIFT_OBJC_BRIDGING_HEADER: $(SRCROOT)/../kernel/include/harness_kernel.h
+        OTHER_LDFLAGS: $(inherited) "$(DERIVED_FILE_DIR)/libharness_kernel.a"
     scheme:
       testTargets:
         - HarnessPortableTests
+  HarnessPortableUi:
+    type: framework
+    platform: macOS
+    sources:
+      - path: HarnessPortable
+        excludes:
+          - Resources/**
+          - Info.plist
+    dependencies:
+      - sdk: AppKit.framework
+      - sdk: WebKit.framework
+      - sdk: Security.framework
+    settings:
+      base:
+        PRODUCT_NAME: HarnessPortableUi
+        PRODUCT_BUNDLE_IDENTIFIER: com.harness.portable.ui
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
   HarnessPortableTests:
     type: bundle.unit-test
     platform: macOS
@@ -54,6 +84,8 @@ targets:
         buildPhase: resources
     dependencies:
       - target: HarnessPortable
+      - target: HarnessPortableUi
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.harness.portable.tests

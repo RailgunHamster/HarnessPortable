@@ -1,5 +1,5 @@
 import XCTest
-@testable import HarnessPortable
+@testable import HarnessPortableUi
 
 final class HarnessPortableTests: XCTestCase {
     func testProfileFixtureUsesCrossPlatformKeysAndDefaults() throws {

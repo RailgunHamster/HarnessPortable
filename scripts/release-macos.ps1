@@ -33,7 +33,8 @@ Write-Host "==> syncing sources to $MacTarget"
 Invoke-OnMac "mkdir -p ~/$remoteRoot"
 $localTar = Join-Path $env:TEMP "hp-macos-src.tgz"
 if (Test-Path $localTar) { Remove-Item $localTar -Force }
-tar -czf $localTar -C $root macos shared VERSION LICENSE NOTICE
+tar -czf $localTar --exclude=macos/build --exclude='*.xcodeproj' -C $root macos shared kernel/Cargo.toml kernel/Cargo.lock kernel/src kernel/include spec/fixtures/shared-configuration-v1.json VERSION LICENSE NOTICE
+if ($LASTEXITCODE -ne 0) { throw "Could not archive the macOS build inputs" }
 scp @sshArgs $localTar "${MacTarget}:~/$remoteRoot/macos-src.tgz"
 if ($LASTEXITCODE -ne 0) { throw "scp upload failed" }
 

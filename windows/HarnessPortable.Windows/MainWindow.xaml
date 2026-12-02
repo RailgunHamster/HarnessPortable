@@ -4,7 +4,7 @@
         xmlns:avalonDock="https://github.com/Dirkster99/AvalonDock"
         xmlns:controls="clr-namespace:HarnessPortable.Windows.Controls"
         Title="Harness Portable"
-        Icon="pack://application:,,,/HarnessPortable;component/Assets/HarnessPortable.png"
+        Icon="pack://application:,,,/HarnessPortable.Ui.Wpf;component/Assets/HarnessPortable.png"
         Width="1200" Height="780"
         MinWidth="900" MinHeight="600"
         WindowStartupLocation="CenterScreen"

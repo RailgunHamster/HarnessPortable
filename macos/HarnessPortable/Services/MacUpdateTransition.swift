@@ -53,6 +53,18 @@ enum MacUpdateTransition {
         }
     }
 
+    static func isVersion(_ candidate: String, newerThan current: String) -> Bool {
+        let lhs = candidate.split(separator: ".").map { Int($0) ?? 0 }
+        let rhs = current.split(separator: ".").map { Int($0) ?? 0 }
+        let count = max(lhs.count, rhs.count)
+        for index in 0..<count {
+            let l = index < lhs.count ? lhs[index] : 0
+            let r = index < rhs.count ? rhs[index] : 0
+            if l != r { return l > r }
+        }
+        return false
+    }
+
     static func canReplace(_ bundle: Bundle = .main) -> Bool {
         let app = bundle.bundleURL.standardizedFileURL
         let parent = app.deletingLastPathComponent()
@@ -129,7 +141,7 @@ enum MacUpdateTransition {
               directory.resolvingSymlinksInPath().path == URL(fileURLWithPath: temporary).appendingPathComponent(name).path,
               let data = try? Data(contentsOf: directory.appendingPathComponent("request.json")),
               let request = try? JSONDecoder().decode(MacUpdateRequest.self, from: data),
-              request.parent > 1, request.app.isFileURL, UpdateService.isVersion(request.to, newerThan: request.from),
+              request.parent > 1, request.app.isFileURL, isVersion(request.to, newerThan: request.from),
               Bundle(url: request.app)?.bundleIdentifier == bundleID else { exit(2) }
         let application = NSApplication.shared
         application.setActivationPolicy(.accessory)

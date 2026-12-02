@@ -2,9 +2,9 @@ name: Windows UI API contract
 
 on:
   push:
-    paths: ['windows/**', 'VERSION', 'CHANGELOG.md', 'scripts/*HarnessApi.ps1', 'scripts/test-fixtures/windows-automation/**', 'scripts/test-fixtures/update-splash/**', 'scripts/test-fixtures/config-sync/**', 'spec/fixtures/**', 'spec/windows-ui-api-gestures.json', '.github/workflows/windows-api.yml']
+    paths: ['windows/**', 'kernel/**', 'shared/ui-plugins.json', 'scripts/test-fixtures/ui-plugins/**', 'VERSION', 'CHANGELOG.md', 'scripts/*HarnessApi.ps1', 'scripts/test-fixtures/windows-automation/**', 'scripts/test-fixtures/update-splash/**', 'scripts/test-fixtures/config-sync/**', 'spec/fixtures/**', 'spec/windows-ui-api-gestures.json', '.github/workflows/windows-api.yml']
   pull_request:
-    paths: ['windows/**', 'VERSION', 'CHANGELOG.md', 'scripts/*HarnessApi.ps1', 'scripts/test-fixtures/windows-automation/**', 'scripts/test-fixtures/update-splash/**', 'scripts/test-fixtures/config-sync/**', 'spec/fixtures/**', 'spec/windows-ui-api-gestures.json', '.github/workflows/windows-api.yml']
+    paths: ['windows/**', 'kernel/**', 'shared/ui-plugins.json', 'scripts/test-fixtures/ui-plugins/**', 'VERSION', 'CHANGELOG.md', 'scripts/*HarnessApi.ps1', 'scripts/test-fixtures/windows-automation/**', 'scripts/test-fixtures/update-splash/**', 'scripts/test-fixtures/config-sync/**', 'spec/fixtures/**', 'spec/windows-ui-api-gestures.json', '.github/workflows/windows-api.yml']
   workflow_dispatch:
 
 permissions:
@@ -39,6 +39,11 @@ jobs:
         run: |
           dotnet run --project scripts/test-fixtures/windows-automation/Smoke.csproj -c Release -- windows/HarnessPortable.Windows/bin/Release/net10.0-windows/HarnessPortable.exe artifacts/automation-ci
           if ($LASTEXITCODE -ne 0) { throw 'Cross-process UI API regression failed.' }
+      - name: Verify kernel contract and replace the UI in an isolated app copy
+        run: |
+          cargo test --locked --manifest-path kernel/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Kernel contract tests failed.' }
+          python scripts/test-fixtures/ui-plugins/desktop.py windows/HarnessPortable.Windows/bin/Release/net10.0-windows/HarnessPortable.exe
       - name: PowerShell API client regression
         shell: pwsh
         run: ./scripts/test-fixtures/windows-automation/cli-smoke.ps1 -ProductExe windows/HarnessPortable.Windows/bin/Release/net10.0-windows/HarnessPortable.exe -OutputDirectory artifacts/automation-cli-ci

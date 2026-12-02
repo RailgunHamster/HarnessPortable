@@ -71,7 +71,7 @@ public sealed class TrayIconService : IDisposable
         try
         {
             var info = System.Windows.Application.GetResourceStream(
-                new Uri("pack://application:,,,/Assets/HarnessPortable.ico"));
+                new Uri("pack://application:,,,/HarnessPortable.Ui.Wpf;component/Assets/HarnessPortable.ico"));
             if (info?.Stream is not null)
             {
                 return new Icon(info.Stream);

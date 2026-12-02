@@ -1,6 +1,8 @@
 name: Verify and package macOS
 
 on:
+  pull_request:
+    paths: ['macos/**', 'kernel/**', 'shared/ui-plugins.json', 'scripts/test-fixtures/ui-plugins/**', '.github/workflows/macos-build.yml']
   workflow_dispatch:
     inputs:
       source_ref:
@@ -24,6 +26,7 @@ jobs:
         env:
           HP_UI_PREVIEW_DIR: ${{ runner.temp }}/ui-previews
         run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
           brew install xcodegen
           python3 - <<'PY'
           import pathlib, plistlib
@@ -68,6 +71,8 @@ jobs:
             -configuration Release -destination 'platform=macOS' \
             -derivedDataPath build ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO \
             build 2>&1 | tee release.log
+      - name: Replace the UI framework in an isolated app bundle
+        run: python3 scripts/test-fixtures/ui-plugins/desktop.py macos/build/Build/Products/Release/HarnessPortable.app
       - name: Verify the updater across processes with disposable app bundles
         run: bash scripts/test-fixtures/macos-update/smoke.sh macos/build/Build/Products/Release/HarnessPortable.app/Contents/MacOS/HarnessPortable
       - name: Package DMG

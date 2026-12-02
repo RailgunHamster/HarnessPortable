@@ -21,10 +21,10 @@ public static class AppTheme
     // Absolute pack URIs: a relative one resolves against the entry assembly,
     // which is not this one when a test host (or any other launcher) drives it.
     private const string LightTokens =
-        "pack://application:,,,/HarnessPortable;component/Themes/DshTokens.Light.xaml";
+        "pack://application:,,,/HarnessPortable.Ui.Wpf;component/Themes/DshTokens.Light.xaml";
 
     private const string DarkTokens =
-        "pack://application:,,,/HarnessPortable;component/Themes/DshTokens.Dark.xaml";
+        "pack://application:,,,/HarnessPortable.Ui.Wpf;component/Themes/DshTokens.Dark.xaml";
 
     private static ResourceDictionary? _tokens;
     private static bool _started;

@@ -29,7 +29,7 @@ public sealed class GuiConceptV2Tests
                     var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                     app.Resources.MergedDictionaries.Add(new ResourceDictionary
                     {
-                        Source = new Uri("pack://application:,,,/HarnessPortable;component/Themes/Modern.xaml", UriKind.Absolute)
+                        Source = new Uri("pack://application:,,,/HarnessPortable.Ui.Wpf;component/Themes/Modern.xaml", UriKind.Absolute)
                     });
                 }
 

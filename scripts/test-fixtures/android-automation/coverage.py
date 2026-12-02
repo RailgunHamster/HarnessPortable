@@ -3,6 +3,8 @@ import json, pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 UI = ROOT / 'app/src/main/java/com/harness/portable'
+sources = sorted(path for path in (ROOT/'app/src').glob('*/java/**/*.kt')
+                 if path.relative_to(ROOT/'app/src').parts[0] not in {'test', 'androidTest'})
 KINDS = {
     'Button', 'OutlinedButton', 'TextButton', 'IconButton', 'SmallFloatingActionButton',
     'OutlinedTextField', 'Switch', 'Checkbox', 'DropdownMenuItem', 'FilterChip', 'Tab',
@@ -26,7 +28,7 @@ def arguments(text, opening):
     raise AssertionError('Unterminated Kotlin call')
 
 errors = []; controls = 0; ids = set()
-for path in UI.rglob('*.kt'):
+for path in sources:
     if path.is_relative_to(UI/'automation'): continue
     text = path.read_text(encoding='utf-8-sig'); code = masked(text)
     def problem(at, reason): errors.append(f'{path.name}:{text.count(chr(10), 0, at)+1}: {reason}')
@@ -79,7 +81,7 @@ for forbidden in ('java.lang.reflect', 'getDeclaredMethod', 'getDeclaredField', 
 manifest = (ROOT/'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
 assert re.search(r'<receiver\b[^>]*android:name="\.automation.AutomationReceiver"[^>]*android:permission="android.permission.DUMP"', manifest, re.S), 'ADB receiver must require DUMP permission'
 gestures = json.loads((ROOT/'spec/android-ui-api-gestures.json').read_text(encoding='utf-8'))
-all_source = runtime + '\n' + '\n'.join(p.read_text(encoding='utf-8-sig') for p in UI.glob('*.kt'))
+all_source = '\n'.join(p.read_text(encoding='utf-8-sig') for p in sources)
 for gesture, operations in gestures.items():
     for operation in operations:
         method, _, action = operation.partition(':')

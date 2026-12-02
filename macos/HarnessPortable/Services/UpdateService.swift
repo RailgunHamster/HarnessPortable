@@ -74,15 +74,7 @@ final class UpdateService: NSObject, ObservableObject {
     /// Numeric comparison of dotted versions; nil segments count as 0, and a
     /// longer tail only wins when it is actually non-zero (2.6.13 < 2.6.13.1).
     nonisolated static func isVersion(_ candidate: String, newerThan current: String) -> Bool {
-        let lhs = candidate.split(separator: ".").map { Int($0) ?? 0 }
-        let rhs = current.split(separator: ".").map { Int($0) ?? 0 }
-        let count = max(lhs.count, rhs.count)
-        for index in 0..<count {
-            let l = index < lhs.count ? lhs[index] : 0
-            let r = index < rhs.count ? rhs[index] : 0
-            if l != r { return l > r }
-        }
-        return false
+        MacUpdateTransition.isVersion(candidate, newerThan: current)
     }
 
     /// Only network feeds remain supported; retired mounted-share paths are rejected.

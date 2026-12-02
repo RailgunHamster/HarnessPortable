@@ -1,7 +1,7 @@
 import XCTest
 import Foundation
 import Network
-@testable import HarnessPortable
+@testable import HarnessPortableUi
 
 @MainActor
 final class ConfigurationSyncTests: XCTestCase {

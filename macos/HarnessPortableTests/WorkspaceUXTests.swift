@@ -1,5 +1,5 @@
 import XCTest
-@testable import HarnessPortable
+@testable import HarnessPortableUi
 
 @MainActor
 final class WorkspaceUXTests: XCTestCase {
