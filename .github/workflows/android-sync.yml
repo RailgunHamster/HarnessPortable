@@ -65,15 +65,20 @@ jobs:
           adb -s emulator-5554 shell wm dismiss-keyguard
           # Sending a key while the cold-boot launcher has no input window can
           # trigger an Android ANR dialog that stays in front of the entire suite.
-          home_activity=$(adb -s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tr -d '\r' | tail -1)
-          [[ "$home_activity" == */* ]]
-          home_package=${home_activity%%/*}
+          # Android can initially resolve HOME to Settings' temporary FallbackHome.
+          # Resolve it again until the unlocked user's launcher owns the window.
+          launcher_ready=false
           for i in $(seq 1 60); do
+            home_activity=$(adb -s emulator-5554 shell cmd package resolve-activity --brief --user current -a android.intent.action.MAIN -c android.intent.category.HOME | tr -d '\r' | tail -1) || home_activity=''
+            home_package=${home_activity%%/*}
             focus=$(adb -s emulator-5554 shell dumpsys window | grep -m1 'mCurrentFocus=' || true)
-            [[ "$focus" == *" $home_package/"* ]] && break
+            if [[ "$home_activity" == */* && "$home_activity" != *FallbackHome && "$focus" == *" $home_package/"* ]]; then
+              launcher_ready=true
+              break
+            fi
             sleep 1
           done
-          [[ "$focus" == *" $home_package/"* ]] || { echo "Launcher never acquired focus: $focus"; exit 1; }
+          [[ "$launcher_ready" == true ]] || { echo "Launcher never acquired focus: HOME=$home_activity focus=$focus"; exit 1; }
           adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
           adb -s emulator-5554 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           verification_failed=0
