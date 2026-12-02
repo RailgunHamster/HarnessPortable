@@ -6,8 +6,8 @@
     "android": { "ui": "ui.android.compose" }
   },
   "plugins": [
-    { "id": "ui.windows.wpf", "platform": "windows", "service": "ui", "abi": 1, "entry": "HarnessPortable.Windows.Plugins.WpfUiPlugin, HarnessPortable.Ui.Wpf" },
-    { "id": "ui.macos.swiftui", "platform": "macos", "service": "ui", "abi": 1, "entry": "HarnessPortableUi.framework" },
-    { "id": "ui.android.compose", "platform": "android", "service": "ui", "abi": 1, "entry": "com.harness.portable.ComposeUiPlugin" }
+    { "id": "ui.windows.wpf", "name": "WPF", "platform": "windows", "service": "ui", "abi": 1, "entry": "HarnessPortable.Windows.Plugins.WpfUiPlugin, HarnessPortable.Ui.Wpf" },
+    { "id": "ui.macos.swiftui", "name": "SwiftUI", "platform": "macos", "service": "ui", "abi": 1, "entry": "HarnessPortableUi.framework" },
+    { "id": "ui.android.compose", "name": "Jetpack Compose", "platform": "android", "service": "ui", "abi": 1, "entry": "com.harness.portable.ComposeUiPlugin" }
   ]
 }

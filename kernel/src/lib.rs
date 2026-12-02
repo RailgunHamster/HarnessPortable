@@ -1,55 +1,35 @@
-use serde::Deserialize;
-use std::collections::{BTreeMap, HashSet};
+mod profile;
+use profile::{catalog, resolve};
 
-#[derive(Deserialize)]
-struct Manifest {
-    version: u32,
-    profiles: BTreeMap<String, BTreeMap<String, String>>,
-    plugins: Vec<Plugin>,
+/// # Safety
+/// Input spans must be readable and a non-null output must be writable up to capacity.
+#[no_mangle]
+pub unsafe extern "C" fn hp_plugin_catalog_v1(
+    profile: *const u8,
+    profile_len: usize,
+    platform: *const u8,
+    platform_len: usize,
+    output: *mut u8,
+    capacity: usize,
+) -> i32 {
+    if profile.is_null() || platform.is_null() || profile_len > 1024 * 1024 || platform_len > 128 {
+        return -1;
+    }
+    let Ok(platform) = std::str::from_utf8(std::slice::from_raw_parts(platform, platform_len))
+    else {
+        return -1;
+    };
+    match catalog(std::slice::from_raw_parts(profile, profile_len), platform) {
+        Ok(json) => write_output(&json, output, capacity),
+        Err(code) => code,
+    }
 }
 
-#[derive(Deserialize)]
-struct Plugin {
-    id: String,
-    platform: String,
-    service: String,
-    abi: u32,
-    entry: String,
-}
-
-fn resolve(profile: &[u8], platform: &str, service: &str, abi: u32) -> Result<String, i32> {
-    if profile.len() > 1024 * 1024 {
-        return Err(-1);
+unsafe fn write_output(text: &str, output: *mut u8, capacity: usize) -> i32 {
+    if !output.is_null() && capacity >= text.len() {
+        std::ptr::copy_nonoverlapping(text.as_ptr(), output, text.len());
     }
-    let manifest: Manifest = serde_json::from_slice(profile).map_err(|_| -1)?;
-    let mut ids = HashSet::new();
-    if manifest.version != 1
-        || manifest
-            .plugins
-            .iter()
-            .any(|p| p.id.is_empty() || !ids.insert(&p.id))
-    {
-        return Err(-1);
-    }
-    let selected = manifest
-        .profiles
-        .get(platform)
-        .and_then(|slots| slots.get(service))
-        .ok_or(-2)?;
-    let plugin = manifest
-        .plugins
-        .iter()
-        .find(|p| &p.id == selected)
-        .ok_or(-2)?;
-    if plugin.platform != platform
-        || plugin.service != service
-        || plugin.abi != abi
-        || plugin.entry.trim().is_empty()
-        || plugin.entry.contains('\0')
-    {
-        return Err(-3);
-    }
-    Ok(plugin.entry.clone())
+    text.len() as i32
 }
 
 /// # Safety
@@ -88,15 +68,12 @@ pub unsafe extern "C" fn hp_resolve_v1(
         Ok(entry) => entry,
         Err(code) => return code,
     };
-    if !output.is_null() && capacity >= entry.len() {
-        std::ptr::copy_nonoverlapping(entry.as_ptr(), output, entry.len());
-    }
-    entry.len() as i32
+    write_output(&entry, output, capacity)
 }
 
 #[cfg(target_os = "android")]
 mod android {
-    use super::resolve;
+    use super::{catalog, resolve};
     use jni::{
         objects::{JByteArray, JObject},
         sys::jstring,
@@ -105,14 +82,31 @@ mod android {
 
     #[no_mangle]
     pub extern "system" fn Java_com_harness_portable_PlatformUi_resolve(
-        mut env: JNIEnv,
+        env: JNIEnv,
         _this: JObject,
         profile: JByteArray,
+    ) -> jstring {
+        query(env, profile, |bytes| resolve(bytes, "android", "ui", 1))
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_com_harness_portable_PlatformUi_catalog(
+        env: JNIEnv,
+        _this: JObject,
+        profile: JByteArray,
+    ) -> jstring {
+        query(env, profile, |bytes| catalog(bytes, "android"))
+    }
+
+    fn query(
+        mut env: JNIEnv,
+        profile: JByteArray,
+        read: impl FnOnce(&[u8]) -> Result<String, i32>,
     ) -> jstring {
         let result = env
             .convert_byte_array(profile)
             .map_err(|_| -1)
-            .and_then(|bytes| resolve(&bytes, "android", "ui", 1))
+            .and_then(|bytes| read(&bytes))
             .and_then(|entry| env.new_string(entry).map_err(|_| -1));
         match result {
             Ok(entry) => entry.into_raw(),
@@ -131,6 +125,66 @@ mod android {
 mod tests {
     use super::*;
     const PROFILE: &[u8] = include_bytes!("../../shared/ui-plugins.json");
+
+    #[test]
+    fn catalog_includes_unselected_and_other_platform_providers() {
+        let mut manifest: serde_json::Value = serde_json::from_slice(PROFILE).unwrap();
+        manifest["plugins"].as_array_mut().unwrap().push(serde_json::json!({
+            "id": "custom", "platform": "windows", "service": "ui", "abi": 1, "entry": "Other.dll"
+        }));
+        manifest["profiles"]["windows"]["ui"] = "custom".into();
+        let bytes = serde_json::to_vec(&manifest).unwrap();
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(&catalog(&bytes, "windows").unwrap()).unwrap();
+        assert_eq!(rows.len(), manifest["plugins"].as_array().unwrap().len());
+        assert_eq!(rows[0]["name"], "custom");
+        assert_eq!(
+            rows[0]["entry"],
+            resolve(&bytes, "windows", "ui", 1).unwrap()
+        );
+        assert_eq!(rows[0]["enabled"], true);
+        assert!(rows[1..].iter().all(|row| row["enabled"] == false));
+        assert_eq!(rows[1]["id"], "ui.windows.wpf");
+    }
+
+    #[test]
+    fn settings_and_entry_lookup_follow_cordis_activation_and_service_versions() {
+        let mut package: serde_json::Value = serde_json::from_slice(PROFILE).unwrap();
+        let selected = "ui.windows.wpf";
+        for (platform, abi, entry, expected) in [
+            ("macos", 1, "Other.dll", Err(-3)),
+            ("windows", 1, "", Err(-3)),
+            ("windows", 2, "Other.dll", Err(-3)),
+            ("windows", 1, "Other.dll", Ok("Other.dll".to_string())),
+        ] {
+            let provider = package["plugins"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|p| p["id"] == selected)
+                .unwrap();
+            provider["platform"] = platform.into();
+            provider["entry"] = entry.into();
+            provider["abi"] = abi.into();
+            let profile = serde_json::to_vec(&package).unwrap();
+            let rows: Vec<serde_json::Value> =
+                serde_json::from_str(&catalog(&profile, "windows").unwrap()).unwrap();
+            assert_eq!(
+                rows.iter().find(|p| p["id"] == selected).unwrap()["enabled"],
+                expected.is_ok()
+            );
+            assert_eq!(resolve(&profile, "windows", "ui", 1), expected);
+            if abi == 2 {
+                assert_eq!(resolve(&profile, "windows", "ui", 2).unwrap(), entry);
+            }
+        }
+        package["profiles"]["windows"]["ui"] = "missing".into();
+        let profile = serde_json::to_vec(&package).unwrap();
+        assert_eq!(resolve(&profile, "windows", "ui", 1), Err(-2));
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(&catalog(&profile, "windows").unwrap()).unwrap();
+        assert!(rows.iter().all(|p| p["enabled"] == false));
+    }
 
     #[test]
     fn packaged_profiles_resolve_only_matching_services_and_abi() {

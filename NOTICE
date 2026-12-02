@@ -8,6 +8,9 @@ This product includes software developed by RailgunHamster as part of
 Harness Portable and is licensed under the Apache License, Version 2.0.
 See the accompanying LICENSE file.
 
+The plugin runtime uses RH Cordis by RailgunHamster.
+Project: https://github.com/RailgunHamster/rh-cordis
+
 This NOTICE is for informational and attribution purposes only and does
 not modify the Apache License, Version 2.0. Third-party components remain
 subject to their respective licenses and notices.

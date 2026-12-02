@@ -18,6 +18,7 @@ public static class Program
         VelopackApp.Build().Run();
 
         var profile = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "ui-plugins.json"));
+        AppContext.SetData("HarnessPortable.PluginManifest", profile);
         var platform = "windows"u8.ToArray();
         var slot = "ui"u8.ToArray();
         int Resolve(byte[]? output) => hp_resolve_v1(profile, (nuint)profile.Length, platform, (nuint)platform.Length,

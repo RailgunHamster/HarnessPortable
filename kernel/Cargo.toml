@@ -3,11 +3,13 @@ name = "harness-kernel"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
+description = "Harness Portable manifest and C/JNI adapter for the RH Cordis runtime"
 
 [lib]
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
+rh-cordis = { git = "https://github.com/RailgunHamster/rh-cordis.git", tag = "v0.1.1" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

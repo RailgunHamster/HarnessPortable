@@ -38,6 +38,7 @@ struct SettingsWindowView: View {
                     categoryButton("工作区", value: "workspace")
                     categoryButton("数据与安全", value: "security")
                     categoryButton("更新与关于", value: "updates")
+                    categoryButton("代码插件", value: "plugins")
                     Spacer()
                 }.padding(14).frame(width: 155).background(dsh.bgLayer1)
                 ScrollView {
@@ -69,6 +70,26 @@ struct SettingsWindowView: View {
                             Button("导出配置…") { exportConfig() }
                             Divider()
                             ConfigurationSyncView(sync: sync)
+                        } else if category == "plugins" {
+                            Text("代码插件").font(.headline)
+                            Text("本机启用状态").font(.callout).foregroundStyle(dsh.textSecondary)
+                            switch CodePluginCatalog.packaged {
+                            case .success(let plugins):
+                                ForEach(plugins) { plugin in
+                                    HStack(alignment: .top, spacing: 12) {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(plugin.name).fontWeight(.semibold)
+                                            Text("\(plugin.platform) · \(plugin.id)").font(.caption).foregroundStyle(dsh.textSecondary)
+                                        }
+                                        Spacer()
+                                        Text(plugin.enabled ? "已启用" : "未启用").font(.callout)
+                                            .foregroundStyle(plugin.enabled ? dsh.accent : dsh.textSecondary)
+                                    }.padding(14).background(dsh.bgLayer1, in: RoundedRectangle(cornerRadius: 8))
+                                    .accessibilityElement(children: .combine)
+                                }
+                            case .failure(let error):
+                                Text("无法读取插件清单：\(error.localizedDescription)").foregroundStyle(dsh.textSecondary)
+                            }
                         } else {
                             Text("更新与关于").font(.headline)
                             Text("Harness Portable · \(UpdateService.currentVersion)").font(Dsh.mono(12))
@@ -110,6 +131,7 @@ struct SettingsWindowView: View {
     private func categoryButton(_ title: String, value: String) -> some View {
         Button { category = value } label: { Text(title).frame(maxWidth: .infinity, alignment: .leading).padding(10) }
             .buttonStyle(.plain).background(category == value ? dsh.accentSoft : dsh.bgLayer1, in: RoundedRectangle(cornerRadius: 8))
+            .accessibilityIdentifier("Settings.Category." + value)
     }
     private func preference<Value>(_ key: WritableKeyPath<AppSettings, Value>) -> Binding<Value> {
         Binding(get: { settings.value[keyPath: key] }, set: { value in settings.update { $0[keyPath: key] = value }; status = "已保存 · 本设备偏好立即生效" })

@@ -3,6 +3,12 @@ import XCTest
 
 @MainActor
 final class WorkspaceUXTests: XCTestCase {
+    func testPackagedPluginCatalogIncludesOtherPlatforms() throws {
+        let catalog = try CodePluginCatalog.packaged.get()
+        XCTAssertEqual(catalog.first?.id, "ui.macos.swiftui")
+        XCTAssertEqual(catalog.filter(\.enabled).map(\.name), ["SwiftUI"])
+        XCTAssertTrue(catalog.contains { $0.platform == "android" && !$0.enabled })
+    }
     func testLegacySettingsKeepDefaultsAndReconnectOnStartup() throws {
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"closeBehavior":"tray","updateSourceSelected":"home"}"#.utf8))
         XCTAssertEqual(settings.closeBehavior, "tray")

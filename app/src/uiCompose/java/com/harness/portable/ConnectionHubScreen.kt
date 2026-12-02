@@ -39,6 +39,10 @@ import com.harness.portable.automation.*
 private data class PhoneConnection(val key: String, val name: String, val address: String,
     val profile: TunnelProfile? = null, val url: String? = null, val group: String = "")
 
+private val settingsCategories = listOf(
+    "general" to "通用", "security" to "数据与安全", "sync" to "WebDAV 同步", "about" to "更新与关于", "plugins" to "代码插件"
+)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
@@ -91,8 +95,9 @@ fun SettingsScreen(
     val versionCode = remember { ApkUpdate.currentVersionCode(ctx) }
     val homeScroll = rememberLazyListState()
     var settingsTab by rememberSaveable { mutableStateOf(0) }
-    val settingsScrollStates = listOf(rememberLazyListState(), rememberLazyListState(), rememberLazyListState(), rememberLazyListState())
+    val settingsScrollStates = settingsCategories.map { rememberLazyListState() }
     val settingsScroll = settingsScrollStates[settingsTab]
+    val codePlugins = remember(ctx) { PlatformUi.codePlugins(ctx) }
     fun syncedMetadata() = runCatching { JSONObject(prefs.getString("sync_base", "{}")!!).optJSONObject("entries") ?: JSONObject() }.getOrElse { JSONObject() }
     fun syncedOrder() = runCatching { JSONArray(prefs.getString(ConnectionOrdering.PREFERENCE, "[]")) }.getOrElse { JSONArray() }
     var libraryMetadata by remember { mutableStateOf(syncedMetadata()) }
@@ -223,9 +228,11 @@ fun SettingsScreen(
             saveOrder(keys); true
         },
         AndroidOperation("settings.tab", "Select a settings category", setOf("value")) { args ->
-            settingsTab = listOf("general", "security", "sync", "about").indexOf(args.requiredString("value")).takeIf { it >= 0 } ?: fail("invalid_argument", "Unknown settings category")
+            val value = args.requiredString("value")
+            settingsTab = settingsCategories.indexOfFirst { it.first == value }.takeIf { it >= 0 } ?: fail("invalid_argument", "Unknown settings category")
             onOpenSettings(); true
         },
+        AndroidReadOperation("plugins.list", "List all declared code plugins and their enabled state on this device") { codePlugins },
         AndroidOperation("config.export", "Export through the normal file-selection flow") { requestExport(); true },
         AndroidOperation("updates.check", "Check the saved update source") { checkUpdate(); true },
         AndroidOperation("updates.apply", "Download the selected update and hand it to Android's installer") { installUpdate(); true },
@@ -247,8 +254,8 @@ fun SettingsScreen(
                 }
             }
             if (settingsOnly) ScrollableTabRow(selectedTabIndex = settingsTab, edgePadding = 16.dp, containerColor = dsh.layer1, contentColor = dsh.accent, modifier = Modifier.automationId("Settings.Categories").automationScrollOwner()) {
-                listOf("通用", "数据与安全", "WebDAV 同步", "更新与关于").forEachIndexed { index, label ->
-                    Tab(selected = settingsTab == index, onClick = { settingsTab = index }, text = { Text(label, maxLines = 1) }, modifier = Modifier.automationId("Settings.Category." + listOf("general", "security", "sync", "about")[index]))
+                settingsCategories.forEachIndexed { index, (key, label) ->
+                    Tab(selected = settingsTab == index, onClick = { settingsTab = index }, text = { Text(label, maxLines = 1) }, modifier = Modifier.automationId("Settings.Category." + key))
                 }
             }
         }
@@ -315,6 +322,20 @@ fun SettingsScreen(
                         }
                     }
                     if (settingsTab == 2) item("sync") { ConfigurationSyncSettings() }
+                    if (settingsCategories[settingsTab].first == "plugins") {
+                        item("plugin-heading") { HubHeading("本机启用状态") }
+                        items(codePlugins.length(), key = { codePlugins.getJSONObject(it).getString("id") }) { index ->
+                            val plugin = codePlugins.getJSONObject(index)
+                            val enabled = plugin.getBoolean("enabled")
+                            Column(Modifier.fillMaxWidth().dshCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(plugin.getString("name"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = dsh.textPrimary)
+                                    Text(if (enabled) "已启用" else "未启用", style = MaterialTheme.typography.labelMedium, color = if (enabled) dsh.accent else dsh.textSecondary)
+                                }
+                                Text(plugin.getString("platform") + " · " + plugin.getString("id"), style = MaterialTheme.typography.bodySmall, color = dsh.textSecondary)
+                            }
+                        }
+                    }
                     if (settingsTab == 3) item("updates") {
                         HubHeading("更新与关于")
                         Column(Modifier.fillMaxWidth().dshCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

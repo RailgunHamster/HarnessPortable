@@ -66,6 +66,8 @@ $endpoint = $api.EndpointFile
 
 ## 应用操作
 
+`plugins.list` 是只读查询，返回设置页使用的完整代码插件列表。每项的 `enabled` 表示在本机是否启用。打开 `app.settings` 后，插件分类的稳定控件 ID 是 `SettingsWindow.Category.Plugins`。
+
 以 `api.describe` 的签名为准。主要分区：
 
 | 分区 | 方法 |

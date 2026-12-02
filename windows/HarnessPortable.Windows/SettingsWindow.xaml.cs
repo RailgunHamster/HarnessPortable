@@ -49,8 +49,9 @@ public partial class SettingsWindow : Window
     private void Category_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (GeneralPage is null) return;
-        var pages = new[] { GeneralPage, WorkspacePage, SecurityPage, UpdatesPage };
+        var pages = new[] { GeneralPage, WorkspacePage, SecurityPage, UpdatesPage, PluginsPage };
         for (var i = 0; i < pages.Length; i++) pages[i].Visibility = i == Categories.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
+        if (PluginsPage.Visibility == Visibility.Visible && PluginList.ItemsSource is null) PluginList.ItemsSource = Plugins.CodePluginCatalog.All;
     }
     private void Preference_Changed(object sender, RoutedEventArgs e)
     {

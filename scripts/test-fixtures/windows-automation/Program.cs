@@ -107,6 +107,14 @@ try
     Check((await Call("workspace.layouts")).AsArray().Count==1,"negative confirmation does not delete layout");
 
     await Command("app.settings"); await Find("SettingsWindow.Categories");
+    await Act("SettingsWindow.Categories","select",new(){["index"]=4});
+    await Find("SettingsWindow.PluginList");
+    var plugins = (await Call("plugins.list")).AsArray();
+    var pluginTree = (await Call("ui.tree")).ToJsonString();
+    Check(plugins.Any(p => (string?)p?["id"] == "ui.windows.wpf" && (bool)p!["enabled"]!) &&
+          plugins.Any(p => (string?)p?["platform"] == "android" && !(bool)p!["enabled"]!) &&
+          plugins.All(p => pluginTree.Contains((string)p!["id"]!, StringComparison.Ordinal)), "settings shows enabled and inactive code plugins from plugins.list");
+    await Act("SettingsWindow.Categories","select",new(){["index"]=0});
     await Act("SettingsWindow.AppearanceBox","select",new(){["index"]=2});
     await Until(()=>Task.FromResult(ReadFixtureJson(Path.Combine(data,"settings.json"))?["Appearance"]?.GetValue<string>()=="dark"),"appearance persisted");
     await Act("SettingsWindow.Categories","select",new(){["index"]=2});

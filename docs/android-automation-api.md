@@ -25,6 +25,8 @@ $endpoint = $session.EndpointFile
 
 ## 协议与任务
 
+`plugins.list` 返回完整代码插件列表，每项的 `enabled` 表示本机启用状态。用 `settings.tab` 并传入 `{"value":"plugins"}` 可以打开对应页面，标签的稳定控件 ID 是 `Settings.Category.plugins`。
+
 传输为 UTF-8 JSON，每行一条 JSON-RPC 风格请求，`jsonrpc:"2.0"`、`id`、`auth`、`method` 和对象 `params`。协议版本为 1。输入上限 1 MiB，每个连接最多 64 条请求，空闲超时 15 秒。错误返回 `error.code/message`，不会记录令牌或参数。
 
 查询直接返回状态。修改操作先返回 `operationId`，响应写出后才开始操作。用 `operations.get` 查询 `queued/running/returned/failed`；`-Wait` 自动等待操作返回。连接、下载和同步本身可能继续运行，应再查看相应状态。`events.read` 支持 `after` 序号，保留最近 200 条事件。注册方法取决于当前页面；`api.describe` 返回当前可用操作、描述及参数名。

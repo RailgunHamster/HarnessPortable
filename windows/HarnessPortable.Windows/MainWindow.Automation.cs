@@ -44,6 +44,8 @@ public partial class MainWindow
         surface.Track(()=>_services.Tunnels.StateChanged+=TunnelChanged,()=>_services.Tunnels.StateChanged-=TunnelChanged);
         void Command(string name, string description, string[] parameters, Action<JsonObject> action, string[]? optional = null) => surface.RegisterCommand(name, description, parameters, action, optional);
         surface.RegisterQuery("app.state", "Read window, workspace, connection and update state; credentials and URL queries are omitted.", [], _ => CaptureAutomationState());
+        surface.RegisterQuery("plugins.list", "List all declared code plugins and their enabled state on this device.", [],
+            _ => JsonSerializer.SerializeToNode(Plugins.CodePluginCatalog.All, JsonSerializerOptions.Web));
         surface.RegisterQuery("library.list", "List saved connections and their stable keys.", [], _ => JsonSerializer.SerializeToNode(
             _connectionLibrary?.Load().Select(c => new { key=AutomationKeys.Connection(c), c.Name, address=c.Url is null ? c.Address : DiagnosticUrls.Redact(c.Address), c.Favorite, c.Group, c.Order,
                 tunnelStatus=c.Tunnel is null ? null : _services.Tunnels.GetState(c.Tunnel.Id).Status.ToString().ToLowerInvariant() }), AutomationApi.JsonOptions));

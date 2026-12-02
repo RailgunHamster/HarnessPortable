@@ -1,0 +1,4 @@
+module HarnessKernel {
+    header "harness_kernel.h"
+    export *
+}

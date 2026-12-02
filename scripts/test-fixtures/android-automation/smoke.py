@@ -150,7 +150,14 @@ try:
     assert not find('Connecting.Password'), 'Network failure incorrectly offers password modification'
     inspect(); call('connections.stopAll'); checks.append('normal deletion confirmation and loopback connection failure without credential guessing')
 
-    call('app.settings'); call('settings.tab',{'value':'general'}); until(lambda:find('Settings.Fullscreen'))
+    call('app.settings'); call('settings.tab',{'value':'plugins'})
+    plugins=call('plugins.list')
+    assert any(p['id']=='ui.android.compose' and p['enabled'] for p in plugins)
+    assert any(p['platform']=='windows' and not p['enabled'] for p in plugins)
+    until(lambda:any(n.get('text')=='Jetpack Compose' for n in call('ui.tree')))
+    inspect()
+    checks.append('code plugin settings show the current provider and the API includes inactive providers')
+    call('settings.tab',{'value':'general'}); until(lambda:find('Settings.Fullscreen'))
     act('Settings.Fullscreen','setChecked',value=True); act('Settings.Fullscreen','setChecked',value=False); inspect()
     call('settings.tab',{'value':'sync'}); until(lambda:find('ConfigurationSync.Address')); inspect()
     act('ConfigurationSync.Address','setValue',value=f'http://127.0.0.1:{http_port}/dav/Harness/')

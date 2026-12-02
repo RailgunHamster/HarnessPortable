@@ -34,6 +34,7 @@
                 <ListBoxItem Content="工作区" Padding="10,12" AutomationProperties.AutomationId="SettingsWindow.ListBoxItem.2"/>
                 <ListBoxItem Content="数据与安全" Padding="10,12" AutomationProperties.AutomationId="SettingsWindow.ListBoxItem.3"/>
                 <ListBoxItem Content="更新与关于" Padding="10,12" AutomationProperties.AutomationId="SettingsWindow.ListBoxItem.4"/>
+                <ListBoxItem Content="代码插件" Padding="10,12" AutomationProperties.AutomationId="SettingsWindow.Category.Plugins"/>
             </ListBox>
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="20,22,24,24" AutomationProperties.AutomationId="SettingsWindow.ScrollViewer">
                 <Grid>
@@ -107,6 +108,29 @@
                         <Expander Header="版本说明" Foreground="{DynamicResource DshTextSecondary}" Margin="0,20,0,0" AutomationProperties.AutomationId="SettingsWindow.Expander.2">
                             <TextBlock x:Name="ReleaseNotes" Style="{StaticResource DshMuted}" Margin="0,12,0,0"/>
                         </Expander>
+                    </StackPanel>
+                    <StackPanel x:Name="PluginsPage" Visibility="Collapsed">
+                        <TextBlock Text="代码插件" Style="{StaticResource DshSectionHeader}"/>
+                        <TextBlock Text="本机启用状态" Style="{StaticResource DshMuted}" Margin="0,6,0,14"/>
+                        <ItemsControl x:Name="PluginList" AutomationProperties.AutomationId="SettingsWindow.PluginList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,0,8" Padding="14,12" CornerRadius="8" Background="{DynamicResource DshBgLayer1}" BorderBrush="{DynamicResource DshBorderL1}" BorderThickness="1">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" VerticalAlignment="Top" Margin="12,0,0,0">
+                                                <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource DshMuted}"><Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Enabled}" Value="True"><Setter Property="Foreground" Value="{DynamicResource DshAccent}"/></DataTrigger>
+                                                </Style.Triggers></Style></TextBlock.Style>
+                                            </TextBlock>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource DshTextPrimary}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding Details}" Style="{StaticResource DshMuted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </Grid>
             </ScrollViewer>

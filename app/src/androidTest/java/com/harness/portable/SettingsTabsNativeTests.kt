@@ -35,7 +35,7 @@ class SettingsTabsNativeTests {
     private fun click(label: String) {
         waitFor(label)
         val control = compose.onNode((hasText(label) or hasContentDescription(label)) and hasClickAction())
-        if (label in listOf("通用", "数据与安全", "WebDAV 同步", "更新与关于")) {
+        if (label in listOf("通用", "数据与安全", "WebDAV 同步", "更新与关于", "代码插件")) {
             control.performScrollTo()
         }
         control.performClick(); compose.waitForIdle()
@@ -54,6 +54,7 @@ class SettingsTabsNativeTests {
         click("数据与安全"); waitFor("管理连接"); compose.onAllNodes(hasText("进入服务后全屏"), useUnmergedTree = true).assertCountEquals(0); capture("security")
         click("WebDAV 同步"); waitFor("WebDAV 私有目录"); compose.onAllNodes(hasText("管理连接"), useUnmergedTree = true).assertCountEquals(0); capture("sync-light")
         click("更新与关于"); waitFor("检查更新"); compose.onAllNodes(hasText("WebDAV 私有目录"), useUnmergedTree = true).assertCountEquals(0); capture("updates")
+        click("代码插件"); waitFor("Jetpack Compose"); waitFor("已启用"); waitFor("未启用"); capture("plugins")
         click("通用"); waitFor("外观"); click("深色")
         click("WebDAV 同步"); waitFor("WebDAV 私有目录"); capture("sync-dark")
         assertEquals("dark", context.getSharedPreferences("harness_portable", 0).getString(UiPreferences.APPEARANCE, ""))
