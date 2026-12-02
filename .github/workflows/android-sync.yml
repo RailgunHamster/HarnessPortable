@@ -62,8 +62,18 @@ jobs:
           # Public semantic UI actions do not reset Android's inactivity timer.
           adb -s emulator-5554 shell svc power stayon true
           adb -s emulator-5554 shell settings put system screen_off_timeout 1800000
-          adb -s emulator-5554 shell input keyevent 82
           adb -s emulator-5554 shell wm dismiss-keyguard
+          # Sending a key while the cold-boot launcher has no input window can
+          # trigger an Android ANR dialog that stays in front of the entire suite.
+          home_activity=$(adb -s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tr -d '\r' | tail -1)
+          [[ "$home_activity" == */* ]]
+          home_package=${home_activity%%/*}
+          for i in $(seq 1 60); do
+            focus=$(adb -s emulator-5554 shell dumpsys window | grep -m1 'mCurrentFocus=' || true)
+            [[ "$focus" == *" $home_package/"* ]] && break
+            sleep 1
+          done
+          [[ "$focus" == *" $home_package/"* ]] || { echo "Launcher never acquired focus: $focus"; exit 1; }
           adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
           adb -s emulator-5554 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           verification_failed=0

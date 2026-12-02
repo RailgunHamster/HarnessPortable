@@ -18,7 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +32,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.harness.portable.MainActivity
+import kotlinx.coroutines.awaitCancellation
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -53,7 +56,7 @@ class AndroidAutomationNativeTests {
         var menu by mutableStateOf(false)
         var visible by mutableStateOf(false)
     }
-    @OptIn(ExperimentalFoundationApi::class)
+    @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
     private fun fixture(run: (Model) -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         check(context.packageName.endsWith(".syncqa")) { "Native automation tests require the isolated QA package" }
@@ -72,9 +75,13 @@ class AndroidAutomationNativeTests {
                 activity.setContent {
                     MaterialTheme {
                         Column {
-                            OutlinedTextField(model.input, { model.input = it }, label = { Text("Fixture credential") },
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { model.ime++ }),
-                                modifier = Modifier.automationId("Fixture.Credential").automationSensitive())
+                            // Drive the real field and its IME callback through Compose semantics.
+                            // A system keyboard can asynchronously reset a selection during the test.
+                            InterceptPlatformTextInput(interceptor = { _, _ -> awaitCancellation() }) {
+                                OutlinedTextField(model.input, { model.input = it }, label = { Text("Fixture credential") },
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { model.ime++ }),
+                                    modifier = Modifier.automationId("Fixture.Credential").automationSensitive())
+                            }
                             Checkbox(model.checked, { model.checked = it }, modifier = Modifier.automationId("Fixture.Check"))
                             Slider(model.progress, { model.progress = it }, modifier = Modifier.automationId("Fixture.Range"))
                             Text("Action", modifier = Modifier.automationId("Fixture.Action").combinedClickable(onClick = { model.counter++ }, onLongClick = { model.counter += 10 }))
