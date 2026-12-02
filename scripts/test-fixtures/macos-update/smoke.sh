@@ -49,7 +49,7 @@ C
 make_app() {
     local path=$1 version=$2 label=$3 fails=$4
     /bin/mkdir -p "$path/Contents/MacOS"
-    /usr/bin/clang "-DREPORT=\"$fixture/$label\"" "-DFAILS=$fails" -framework AppKit "$fixture/main.m" -o "$path/Contents/MacOS/Fixture"
+    /usr/bin/clang -arch arm64 -arch x86_64 "-DREPORT=\"$fixture/$label\"" "-DFAILS=$fails" -framework AppKit "$fixture/main.m" -o "$path/Contents/MacOS/Fixture"
     cat > "$path/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -97,10 +97,6 @@ JSON
             echo "Helper exited ($ready_rc) before creating ready in $mode"
             cat "$case_path/helper.log" 2>/dev/null || true
             [ -f "$HARNESS_PORTABLE_DATA_DIRECTORY/update.log" ] && cat "$HARNESS_PORTABLE_DATA_DIRECTORY/update.log"
-            /bin/mkdir -p "$case_path/diag-mount"
-            /usr/bin/hdiutil create -volname "Diag" -srcfolder "$case_path/dmg" -format UDZO "$case_path/diag.dmg" 2>&1 || true
-            /usr/bin/hdiutil attach -readonly -nobrowse -noautoopen -noverify -mountpoint "$case_path/diag-mount" "$case_path/diag.dmg" 2>&1 || true
-            /usr/bin/hdiutil detach "$case_path/diag-mount" 2>&1 || true
             return 1
         fi
         [ "$(version_of "$installed")" = 2.8.7 ]

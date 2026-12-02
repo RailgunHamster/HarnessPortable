@@ -9,6 +9,7 @@
 - Windows / Android / macOS：SSH 主机密钥变更时，在连接失败提示中展示主机地址与 OpenSSH 格式的 `SHA256:` 新旧指纹，并在失败页、管理页及连接菜单提供需二次确认的「重新信任新密钥 / 重置主机密钥」入口，不再需要手动编辑 `known_hosts.json` 或清除应用数据；损坏的信任记录仍保持拒绝连接。
 - Windows / Android / macOS：删除隧道连接或通过 WebDAV 同步移除/变更服务器地址后，若不再有其他连接共用同一主机和端口，自动清理对应的已保存主机密钥。
 - Windows / Android 自动化 API：新增 `library.resetHostKey` 操作，并在连接状态中暴露主机密钥变更及指纹信息。
+- macOS：修复应用内更新校验阶段 `hdiutil` 与 `lipo` 参数导致的准备失败问题。
 - Android versionCode 更新为 43。
 
 ## 2.8.8

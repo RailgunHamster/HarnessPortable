@@ -299,7 +299,7 @@ enum MacUpdateTransition {
         #else
         let architecture = "x86_64"
         #endif
-        try command("/usr/bin/lipo", ["-verify_arch", architecture, executable.path])
+        try command("/usr/bin/lipo", [executable.path, "-verify_arch", architecture])
         try command("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
     }
 
