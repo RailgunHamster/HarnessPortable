@@ -25,6 +25,7 @@ public static partial class LocalNssmAuth
     public const string ModeNone = "none";
     public const string ModeNssm = "nssm";
     public const string ModeLog = "log";
+    public const string DefaultLogPathTemplate = @"%USERPROFILE%\.dsh\logs\service.log";
 
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan VerifyTimeout = TimeSpan.FromSeconds(3);
@@ -37,6 +38,46 @@ public static partial class LocalNssmAuth
         ".dsh",
         "logs",
         "service.log");
+
+    /// <summary>
+    /// Compacts a path under the current user's profile folder into the
+    /// portable <c>%USERPROFILE%\...</c> form for display and persistence.
+    /// Blank input returns <see cref="DefaultLogPathTemplate"/>.
+    /// </summary>
+    public static string CompactLogPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return DefaultLogPathTemplate;
+        }
+
+        var trimmed = path.Trim();
+        if (trimmed.StartsWith('~') || trimmed.Contains('%'))
+        {
+            return trimmed;
+        }
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            .TrimEnd('\\', '/');
+        if (home.Length == 0)
+        {
+            return trimmed;
+        }
+
+        var normalized = trimmed.Replace('/', '\\');
+        var normalizedHome = home.Replace('/', '\\');
+        if (string.Equals(normalized, normalizedHome, StringComparison.OrdinalIgnoreCase))
+        {
+            return "%USERPROFILE%";
+        }
+
+        if (normalized.StartsWith(normalizedHome + "\\", StringComparison.OrdinalIgnoreCase))
+        {
+            return "%USERPROFILE%\\" + normalized[(normalizedHome.Length + 1)..];
+        }
+
+        return trimmed;
+    }
 
     /// <summary>
     /// Resolves a configured log path (expanding leading <c>~</c> and

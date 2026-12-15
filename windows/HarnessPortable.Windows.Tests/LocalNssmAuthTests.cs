@@ -83,6 +83,20 @@ public class LocalNssmAuthTests
     }
 
     [Fact]
+    public void CompactLogPath_ReplacesCurrentUserProfileAndPreservesOtherPaths()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\', '/');
+        Assert.Equal(LocalNssmAuth.DefaultLogPathTemplate, LocalNssmAuth.CompactLogPath(null));
+        Assert.Equal(LocalNssmAuth.DefaultLogPathTemplate, LocalNssmAuth.CompactLogPath("   "));
+        Assert.Equal(@"%USERPROFILE%\.dsh\logs\service.log",
+            LocalNssmAuth.CompactLogPath(Path.Combine(home, ".dsh", "logs", "service.log")));
+        Assert.Equal(home + @"2\file.log", LocalNssmAuth.CompactLogPath(home + @"2\file.log"));
+        Assert.Equal(@"D:\logs\dsh.log", LocalNssmAuth.CompactLogPath(@"D:\logs\dsh.log"));
+        Assert.Equal(@"~\.dsh\logs\service.log", LocalNssmAuth.CompactLogPath(@"~\.dsh\logs\service.log"));
+        Assert.Equal(@"%DSH_HOME%\logs\service.log", LocalNssmAuth.CompactLogPath(@"%DSH_HOME%\logs\service.log"));
+    }
+
+    [Fact]
     public void ExtractLatestAuthUrlFromLog_ReadsLatestEvenWhileFileOpenForWrite()
     {
         var directory = Path.Combine(Path.GetTempPath(), "hp-tests", Guid.NewGuid().ToString());
@@ -225,7 +239,7 @@ public class LocalNssmAuthTests
 
                 Assert.Equal(3, authBox.Items.Count);
                 Assert.Equal(Visibility.Collapsed, logPathPanel.Visibility);
-                Assert.Equal(LocalNssmAuth.DefaultLogPath, logPathBox.Text);
+                Assert.Equal(LocalNssmAuth.DefaultLogPathTemplate, logPathBox.Text);
                 Assert.Equal("DirectConnectionWindow.LogPathBox", AutomationProperties.GetAutomationId(logPathBox));
 
                 var logItem = Assert.IsType<ComboBoxItem>(authBox.Items[2]);
@@ -257,6 +271,22 @@ public class LocalNssmAuthTests
             finally
             {
                 customWindow.Close();
+            }
+
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var compactedWindow = new DirectConnectionWindow(
+                "http://localhost:3080",
+                null,
+                LocalNssmAuth.ModeLog,
+                Path.Combine(home, ".dsh", "logs", "custom.log"));
+            try
+            {
+                Assert.Equal(@"%USERPROFILE%\.dsh\logs\custom.log",
+                    ((TextBox)compactedWindow.FindName("LogPathBox")).Text);
+            }
+            finally
+            {
+                compactedWindow.Close();
             }
         });
     }

@@ -25,7 +25,7 @@ public partial class DirectConnectionWindow : Window
             LocalNssmAuth.ModeLog => 2,
             _ => 0,
         };
-        LogPathBox.Text = string.IsNullOrWhiteSpace(logPath) ? LocalNssmAuth.DefaultLogPath : logPath.Trim();
+        LogPathBox.Text = LocalNssmAuth.CompactLogPath(logPath);
         UpdateLogPathVisibility();
         Hint.Text = "修改仅影响此连接，下次打开网页生效。";
     }
@@ -57,7 +57,7 @@ public partial class DirectConnectionWindow : Window
         }
         if (HarnessPortable.Windows.Automation.AutomationDialogs.ChooseFile(this, dialog) == true)
         {
-            LogPathBox.Text = dialog.FileName;
+            LogPathBox.Text = LocalNssmAuth.CompactLogPath(dialog.FileName);
         }
     }
     private void Save_Click(object sender, RoutedEventArgs e)
@@ -66,7 +66,7 @@ public partial class DirectConnectionWindow : Window
         if (url is null) { Hint.Text = "请输入有效的 HTTP(S) 地址、IP 或机器名。"; return; }
         Url = url; AuthMode = (AuthBox.SelectedItem as ComboBoxItem)?.Tag as string ?? LocalNssmAuth.ModeNone;
         LogPath = AuthMode == LocalNssmAuth.ModeLog
-            ? (string.IsNullOrWhiteSpace(LogPathBox.Text) ? LocalNssmAuth.DefaultLogPath : LogPathBox.Text.Trim())
+            ? LocalNssmAuth.CompactLogPath(LogPathBox.Text)
             : "";
         Preference = new() { Name = NameBox.Text.Trim(), Group = GroupBox.Text.Trim(), Favorite = FavoriteBox.IsChecked == true };
         OpenAfterSave = (sender as FrameworkElement)?.Tag as string == "connect";
