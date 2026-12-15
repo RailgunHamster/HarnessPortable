@@ -1,26 +1,183 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace HarnessPortable.Windows.Services;
 
 /// <summary>
 /// Auto-login for **direct** tabs pointing at a `dsh web` that runs on this
-/// very Windows machine under NSSM. The tunnel NSSM mode reaches the log over
-/// SSH, which does not exist for a direct URL — but the same discovery script
-/// works locally: it finds the NSSM-hosted dsh service, reads its stdout log,
-/// and verifies the newest printed URL against the live server (expecting the
-/// 303 token-redirect). The verified token query is then grafted onto the
-/// direct destination, whose host/path stay untouched. Any failure returns
-/// null and the caller opens the plain URL, where the 401 paste overlay takes
-/// over — the same fallback chain as every other auth mode.
+/// very Windows machine under NSSM or an interactive session writing a stdout
+/// log file. The tunnel modes reach the log over SSH, which does not exist for
+/// a direct URL — in "nssm" mode a discovery script finds the NSSM-hosted dsh
+/// service, reads its stdout log, and verifies the newest printed URL against
+/// the live server (expecting the 303 token-redirect); in "log" mode the newest
+/// printed URL is read directly from the configured (or default) log file and
+/// verified for the same 303 response. The verified token query is then grafted
+/// onto the direct destination, whose host/path stay untouched. Any failure
+/// returns null and the caller opens the plain URL, where the 401 paste overlay
+/// takes over — the same fallback chain as every other auth mode.
 /// </summary>
-public static class LocalNssmAuth
+public static partial class LocalNssmAuth
 {
     public const string ModeNone = "none";
     public const string ModeNssm = "nssm";
+    public const string ModeLog = "log";
 
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan VerifyTimeout = TimeSpan.FromSeconds(3);
+
+    [GeneratedRegex(@"dsh web:\s*(https?://\S+)")]
+    private static partial Regex DshWebUrlPattern();
+
+    public static string DefaultLogPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".dsh",
+        "logs",
+        "service.log");
+
+    /// <summary>
+    /// Resolves a configured log path (expanding leading <c>~</c> and
+    /// environment variables), falling back to <see cref="DefaultLogPath"/>
+    /// when blank.
+    /// </summary>
+    public static string ResolveLogPath(string? configuredPath)
+    {
+        if (string.IsNullOrWhiteSpace(configuredPath))
+        {
+            return DefaultLogPath;
+        }
+
+        var trimmed = configuredPath.Trim();
+        if (trimmed == "~")
+        {
+            return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        }
+
+        if (trimmed.StartsWith("~/", StringComparison.Ordinal) ||
+            trimmed.StartsWith("~\\", StringComparison.Ordinal))
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            trimmed = Path.Combine(home, trimmed[2..]);
+        }
+
+        return Environment.ExpandEnvironmentVariables(trimmed);
+    }
+
+    /// <summary>
+    /// Reads <paramref name="logPath"/> with shared read/write access and
+    /// extracts the newest <c>dsh web: http(s)://...</c> URL, or null when
+    /// absent or unreadable.
+    /// </summary>
+    public static string? ExtractLatestAuthUrlFromLog(string logPath)
+    {
+        if (string.IsNullOrWhiteSpace(logPath) || !File.Exists(logPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var stream = new FileStream(
+                logPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+
+            string? latest = null;
+            while (reader.ReadLine() is { } line)
+            {
+                var match = DshWebUrlPattern().Match(line);
+                if (match.Success)
+                {
+                    latest = match.Groups[1].Value;
+                }
+            }
+
+            return latest;
+        }
+        catch (Exception ex)
+        {
+            FlickerLog.Log("webview-auth", "local log read failed (" + ex.GetType().Name + ")");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Reads the newest printed dsh web URL from <paramref name="logPath"/>
+    /// (or <see cref="DefaultLogPath"/> when blank), validates host/port match,
+    /// verifies the live server answers 303, and grafts the token onto
+    /// <paramref name="destination"/>. Never throws.
+    /// </summary>
+    public static async Task<string?> TryBuildLogAuthTargetAsync(
+        string destination,
+        string? logPath,
+        CancellationToken token,
+        Func<string, CancellationToken, Task<bool>>? verifyAsync = null)
+    {
+        if (!Uri.TryCreate(destination, UriKind.Absolute, out var target)
+            || !LocalServiceIdentity.IsLocalHost(target.Host))
+        {
+            return null;
+        }
+
+        var resolvedPath = ResolveLogPath(logPath);
+        var authUrl = ExtractLatestAuthUrlFromLog(resolvedPath);
+        if (authUrl is null)
+        {
+            return null;
+        }
+
+        var grafted = GraftToken(destination, authUrl);
+        if (grafted is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var ok = verifyAsync is not null
+                ? await verifyAsync(authUrl, token).ConfigureAwait(false)
+                : await VerifyAuthUrlAsync(authUrl, token).ConfigureAwait(false);
+
+            if (!ok)
+            {
+                FlickerLog.Log("webview-auth", "local log auth rejected or unreachable");
+                return null;
+            }
+
+            return grafted;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception ex)
+        {
+            FlickerLog.Log("webview-auth", "local log verify failed (" + ex.GetType().Name + ")");
+            return null;
+        }
+    }
+
+    private static async Task<bool> VerifyAuthUrlAsync(string authUrl, CancellationToken token)
+    {
+        using var handler = new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+        };
+        using var client = new HttpClient(handler)
+        {
+            Timeout = VerifyTimeout,
+        };
+        using var response = await client
+            .GetAsync(authUrl, HttpCompletionOption.ResponseHeadersRead, token)
+            .ConfigureAwait(false);
+        return response.StatusCode == HttpStatusCode.RedirectMethod;
+    }
 
     /// <summary>
     /// Runs the NSSM discovery script on this machine and, on success, grafts

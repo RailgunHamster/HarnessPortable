@@ -31,6 +31,7 @@ public sealed class AppSettingsStore
         {
             var settings = JsonFile.Read(_path, () => new AppSettings(), JsonOptions);
             settings.DirectAuthModes ??= [];
+            settings.DirectAuthLogPaths ??= [];
             settings.Connections ??= [];
             settings.ConnectionOrder ??= [];
             // 2.7.1 persisted false during layout restore without a user choice.

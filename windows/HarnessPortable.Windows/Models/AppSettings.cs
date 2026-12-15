@@ -44,10 +44,17 @@ public sealed class AppSettings
 
     /// <summary>
     /// Web-login mode per direct URL: "nssm" = auto-login from this machine's
-    /// NSSM-hosted dsh log, missing/"none" = open as-is. Kept in settings.json
-    /// (per-platform), not in the cross-platform profiles.json directs list.
+    /// NSSM-hosted dsh log, "log" = auto-login from a local dsh stdout log file,
+    /// missing/"none" = open as-is. Kept in settings.json (per-platform), not in
+    /// the cross-platform profiles.json directs list.
     /// </summary>
     public Dictionary<string, string> DirectAuthModes { get; set; } = [];
+
+    /// <summary>
+    /// Optional custom log file path per direct URL when its auth mode is
+    /// "log". Empty/missing falls back to %USERPROFILE%\.dsh\logs\service.log.
+    /// </summary>
+    public Dictionary<string, string> DirectAuthLogPaths { get; set; } = [];
 }
 
 public sealed class ConnectionPreference

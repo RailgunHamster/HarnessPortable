@@ -664,7 +664,7 @@ public partial class ManagementView : System.Windows.Controls.UserControl
         // entry once the address is gone (and silently reactivate if the same
         // URL is added back later without the user noticing).
         var settings = _services.Settings.Load();
-        if (settings.DirectAuthModes.Remove(item.Url))
+        if (settings.DirectAuthModes.Remove(item.Url) | settings.DirectAuthLogPaths.Remove(item.Url))
         {
             _services.Settings.Save(settings);
         }
@@ -674,15 +674,17 @@ public partial class ManagementView : System.Windows.Controls.UserControl
 
     /// <summary>Row label for the URL's saved auth mode.</summary>
     private string DirectAuthModeLabel(string url) =>
-        _services.Settings.Load().DirectAuthModes.TryGetValue(url, out var mode) &&
-        mode == LocalNssmAuth.ModeNssm
-            ? "NSSM 自动"
-            : "无";
+        _services.Settings.Load().DirectAuthModes.GetValueOrDefault(url) switch
+        {
+            LocalNssmAuth.ModeNssm => "NSSM 自动",
+            LocalNssmAuth.ModeLog => "日志自动",
+            _ => "无",
+        };
 
     /// <summary>
-    /// Cycles a direct URL's auth mode between "none" and the local NSSM
-    /// auto-login, stored per-URL in settings.json (profiles.json's directs
-    /// list stays a plain cross-platform string array).
+    /// Cycles a direct URL's auth mode between "none", "nssm", and "log",
+    /// stored per-URL in settings.json (profiles.json's directs list stays a
+    /// plain cross-platform string array).
     /// </summary>
     private void DirectAuthToggle_Click(object sender, RoutedEventArgs e)
     {
@@ -692,19 +694,23 @@ public partial class ManagementView : System.Windows.Controls.UserControl
         }
 
         var settings = _services.Settings.Load();
-        var enabled = settings.DirectAuthModes.TryGetValue(item.Url, out var mode) &&
-            mode == LocalNssmAuth.ModeNssm;
+        var next = settings.DirectAuthModes.GetValueOrDefault(item.Url) switch
+        {
+            LocalNssmAuth.ModeNssm => LocalNssmAuth.ModeLog,
+            LocalNssmAuth.ModeLog => LocalNssmAuth.ModeNone,
+            _ => LocalNssmAuth.ModeNssm,
+        };
 
-        if (enabled)
+        if (next == LocalNssmAuth.ModeNone)
         {
             settings.DirectAuthModes.Remove(item.Url);
         }
         else
         {
-            settings.DirectAuthModes[item.Url] = LocalNssmAuth.ModeNssm;
+            settings.DirectAuthModes[item.Url] = next;
         }
 
         _services.Settings.Save(settings);
-        item.AuthLabel = enabled ? "无" : "NSSM 自动";
+        item.AuthLabel = DirectAuthModeLabel(item.Url);
     }
 }

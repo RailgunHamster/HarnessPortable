@@ -139,7 +139,8 @@ public partial class MainWindow
         var settings = _services.Settings.Load();
         var oldKey = previous is null ? null : ConnectionLibrary.DirectKey(previous);
         var editor = new DirectConnectionWindow(previous, oldKey is null ? null : settings.Connections.GetValueOrDefault(oldKey),
-            previous is null ? "none" : settings.DirectAuthModes.GetValueOrDefault(previous, "none")) { Owner = this };
+            previous is null ? LocalNssmAuth.ModeNone : settings.DirectAuthModes.GetValueOrDefault(previous, LocalNssmAuth.ModeNone),
+            previous is null ? null : settings.DirectAuthLogPaths.GetValueOrDefault(previous)) { Owner = this };
         if (editor.ShowDialog() != true) return;
         var directs = _services.Profiles.LoadDirects();
         if (previous is not null) directs.Remove(previous);
@@ -149,10 +150,16 @@ public partial class MainWindow
         if (oldKey is not null) settings.Connections.Remove(oldKey);
         if (oldKey is not null)
             settings.ConnectionOrder = settings.ConnectionOrder.Select(key => key == oldKey ? ConnectionLibrary.DirectKey(editor.Url) : key).Distinct().ToList();
-        if (previous is not null) settings.DirectAuthModes.Remove(previous);
+        if (previous is not null)
+        {
+            settings.DirectAuthModes.Remove(previous);
+            settings.DirectAuthLogPaths.Remove(previous);
+        }
         editor.Preference.LastOpened = lastOpened;
         settings.Connections[ConnectionLibrary.DirectKey(editor.Url)] = editor.Preference;
         settings.DirectAuthModes[editor.Url] = editor.AuthMode;
+        if (editor.AuthMode == LocalNssmAuth.ModeLog) settings.DirectAuthLogPaths[editor.Url] = editor.LogPath;
+        else settings.DirectAuthLogPaths.Remove(editor.Url);
         _services.Settings.Save(settings);
         if (editor.OpenAfterSave) OpenDirectSession(editor.Url);
         else StatusText.Text = "连接已保存 · 下次打开网页生效";
@@ -176,7 +183,11 @@ public partial class MainWindow
         }
         var settings = _services.Settings.Load(); settings.Connections.Remove(entry.Key);
         settings.ConnectionOrder.RemoveAll(key => key == entry.Key);
-        if (entry.Url is not null) settings.DirectAuthModes.Remove(entry.Url);
+        if (entry.Url is not null)
+        {
+            settings.DirectAuthModes.Remove(entry.Url);
+            settings.DirectAuthLogPaths.Remove(entry.Url);
+        }
         _services.Settings.Save(settings);
     }
     private void ResetHostKey(TunnelProfile profile, bool reconnectAfterReset)

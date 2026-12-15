@@ -624,20 +624,28 @@ public partial class SessionView : System.Windows.Controls.UserControl
 
         try
         {
-            if (_services.Settings.Load().DirectAuthModes.TryGetValue(_url, out var mode) &&
-                mode == LocalNssmAuth.ModeNssm)
+            var settings = _services.Settings.Load();
+            if (settings.DirectAuthModes.TryGetValue(_url, out var mode))
             {
-                var authenticated = await LocalNssmAuth.TryBuildAuthTargetAsync(destination, CancellationToken.None);
+                string? authenticated = mode switch
+                {
+                    LocalNssmAuth.ModeNssm => await LocalNssmAuth.TryBuildAuthTargetAsync(destination, CancellationToken.None),
+                    LocalNssmAuth.ModeLog => await LocalNssmAuth.TryBuildLogAuthTargetAsync(
+                        destination,
+                        settings.DirectAuthLogPaths.GetValueOrDefault(_url),
+                        CancellationToken.None),
+                    _ => null,
+                };
                 if (authenticated is not null)
                 {
-                    FlickerLog.Log("webview-auth", "local nssm auth applied (" + LogTag + ")");
+                    FlickerLog.Log("webview-auth", $"local {mode} auth applied (" + LogTag + ")");
                     return authenticated;
                 }
             }
         }
         catch (Exception ex)
         {
-            FlickerLog.Log("webview-auth", "local nssm auth skipped: " + ex.Message);
+            FlickerLog.Log("webview-auth", "local auth skipped: " + ex.Message);
         }
 
         return destination;
