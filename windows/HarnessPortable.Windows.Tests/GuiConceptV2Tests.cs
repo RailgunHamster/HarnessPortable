@@ -10,29 +10,19 @@ using HarnessPortable.Windows.Services;
 
 namespace HarnessPortable.Windows.Tests;
 
+[Collection("WpfApplication")]
 public sealed class GuiConceptV2Tests
 {
     [Fact]
     public void TunnelTopologyPillAndSidebarBadgesRenderInLightAndDarkThemes()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        WpfTestApplication.Run(() =>
         {
+            var tempData = Path.Combine(Path.GetTempPath(), "hp-concept-v2-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempData);
+            Environment.SetEnvironmentVariable("HARNESS_PORTABLE_DATA_DIRECTORY", tempData);
             try
             {
-                var tempData = Path.Combine(Path.GetTempPath(), "hp-concept-v2-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(tempData);
-                Environment.SetEnvironmentVariable("HARNESS_PORTABLE_DATA_DIRECTORY", tempData);
-
-                if (System.Windows.Application.Current is null)
-                {
-                    var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                    app.Resources.MergedDictionaries.Add(new ResourceDictionary
-                    {
-                        Source = new Uri("pack://application:,,,/HarnessPortable.Ui.Wpf;component/Themes/Modern.xaml", UriKind.Absolute)
-                    });
-                }
-
                 var services = new AppServices();
                 services.Profiles.Save(new ProfileStore.Config
                 {
@@ -105,18 +95,13 @@ public sealed class GuiConceptV2Tests
                 Assert.Equal("127.0.0.1:4317", item.RemoteEndpoint);
                 Assert.Equal("打开网页", item.PrimaryActionLabel);
 
+            }
+            finally
+            {
                 Environment.SetEnvironmentVariable("HARNESS_PORTABLE_DATA_DIRECTORY", null);
                 try { Directory.Delete(tempData, recursive: true); } catch { }
             }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(25)));
-        if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }, TimeSpan.FromSeconds(25));
     }
 
     private static void RenderControlToPng(FrameworkElement element, int width, int height, string filePath)

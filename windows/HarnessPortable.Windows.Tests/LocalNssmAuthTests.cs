@@ -9,6 +9,7 @@ using HarnessPortable.Windows.Services;
 
 namespace HarnessPortable.Windows.Tests;
 
+[Collection("WpfApplication")]
 public class LocalNssmAuthTests
 {
     [Fact]
@@ -228,7 +229,7 @@ public class LocalNssmAuthTests
     [Fact]
     public void DirectConnectionWindow_SupportsLogModeAndExposesAutomationIds()
     {
-        RunSta(() =>
+        WpfTestApplication.Run(() =>
         {
             var window = new DirectConnectionWindow();
             try
@@ -288,7 +289,7 @@ public class LocalNssmAuthTests
             {
                 compactedWindow.Close();
             }
-        });
+        }, TimeSpan.FromSeconds(15));
     }
 
     private static int GetFreePort()
@@ -296,15 +297,5 @@ public class LocalNssmAuthTests
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
-    private static void RunSta(Action action)
-    {
-        Exception? error = null;
-        var thread = new Thread(() => { try { action(); } catch (Exception ex) { error = ex; } }) { IsBackground = true };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "WPF verification timed out");
-        if (error is not null) ExceptionDispatchInfo.Capture(error).Throw();
     }
 }
