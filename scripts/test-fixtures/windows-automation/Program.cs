@@ -94,6 +94,21 @@ try
     await Command("workspace.tab.move",new(){["tabId"]=tab,["paneId"]=targetId,["zone"]="center"});
     var marker=await Job(await Call("browser.evaluate",new(){["tabId"]=tab,["script"]="window.fixtureMarker"}));
     Check(marker["result"]?["value"]?.GetValue<string>()=="preserved","tab drag commit moves the existing browser without resetting page state");
+    var keyPane=(await Call("app.state"))["panes"]!.AsArray().Single(p=>p!["tabs"]!.AsArray().Any(t=>t!["id"]!.GetValue<string>()==tab))!;
+    var keyPaneId=keyPane["id"]!.GetValue<string>();
+    var keyTabs=keyPane["tabs"]!.AsArray().Select(t=>t!["id"]!.GetValue<string>()).ToArray();
+    Check(keyTabs.Length>=2,"two tabs share a pane for the Home/End regression");
+    async Task SendKeyToTab(string tabId,string key)
+    {
+        await Command("workspace.tab.select",new(){["tabId"]=tabId});
+        var view=(await Call("ui.tree")).AsArray().Single(n=>n!["type"]!.GetValue<string>()=="SessionView"&&n["tabId"]?.GetValue<string>()==tabId)!;
+        await Job(await Call("ui.act",new(){["target"]=new JsonObject{["id"]=view["id"]!.GetValue<string>()},["action"]="key",["value"]=key}));
+    }
+    async Task<bool> IsSelected(string tabId)=>(await Call("app.state"))["panes"]!.AsArray().Single(p=>p!["id"]!.GetValue<string>()==keyPaneId)!["tabs"]!.AsArray().Single(t=>t!["id"]!.GetValue<string>()==tabId)!["selected"]!.GetValue<bool>();
+    await SendKeyToTab(keyTabs[^1],"Home");
+    Check(await IsSelected(keyTabs[^1]),"Home stays inside the web page instead of switching to the first tab");
+    await SendKeyToTab(keyTabs[0],"End");
+    Check(await IsSelected(keyTabs[0]),"End stays inside the web page instead of switching to the last tab");
     var tabNode=(await Call("ui.tree")).AsArray().Single(n=>n!["type"]!.GetValue<string>()=="DropDownControlArea"&&n["tabId"]?.GetValue<string>()==tab&&n["actions"]!.AsArray().Any(a=>a!.GetValue<string>()=="contextMenu"))!;
     await Job(await Call("ui.act",new(){["target"]=new JsonObject{["id"]=tabNode["id"]!.GetValue<string>()},["action"]="contextMenu"}));
     var menuItems=await Find("MainWindow.DuplicateTab_Click");

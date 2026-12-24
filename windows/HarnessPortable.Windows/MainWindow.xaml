@@ -293,9 +293,11 @@
                 <controls:ConnectionSidebar x:Name="ConnectionLibraryView"/>
             </Border>
             <Grid Grid.Column="1">
+            <!-- WebView2 forwards Home/End into WPF. Skip TabControl key handling so the page keeps them. -->
             <avalonDock:DockingManager x:Name="DockManager"
                                        AllowMixedOrientation="True"
                                        Background="{DynamicResource DshBgLayer1}"
+                                       IgnoreTabControlKeyBindings="True"
                                        DocumentPaneControlStyle="{StaticResource ModernDocumentPaneControlStyle}">
                 <avalonDock:DockingManager.Theme>
                     <avalonDock:GenericTheme/>
