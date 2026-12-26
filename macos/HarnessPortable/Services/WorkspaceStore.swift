@@ -285,15 +285,15 @@ final class WorkspaceStore: ObservableObject {
     }
 
     private func normalizeSelections() {
-        var paneIDs = Set<UUID>()
-        collectPaneIDs(root, into: &paneIDs)
-        selectedTabIDs = selectedTabIDs.filter { paneIDs.contains($0.key) }
+        var selections: [UUID: UUID] = [:]
+        for (paneID, tab) in allTabs() {
+            if selections[paneID] == nil || selectedTabIDs[paneID] == tab.id {
+                selections[paneID] = tab.id
+            }
+        }
+        selectedTabIDs = selections
         if node(activePaneID) == nil {
             activePaneID = firstPaneID(root) ?? activePaneID
-        }
-        if selectedTabIDs[activePaneID] == nil,
-           let firstTabID = node(activePaneID)?.tabs.first?.id {
-            selectedTabIDs[activePaneID] = firstTabID
         }
     }
 
@@ -310,11 +310,6 @@ final class WorkspaceStore: ObservableObject {
         for index in node.children.indices {
             removeTabs(&node.children[index], ids: ids)
         }
-    }
-
-    private func collectPaneIDs(_ node: LayoutNode, into result: inout Set<UUID>) {
-        if node.kind == .pane { result.insert(node.id) }
-        for child in node.children { collectPaneIDs(child, into: &result) }
     }
 
     private func updateTab(_ tabID: UUID, _ body: (inout WorkspaceTab) -> Void) {
@@ -420,7 +415,10 @@ final class WorkspaceStore: ObservableObject {
             node = .pane([])
         }
         if node.kind == .split, node.children.count == 1 {
-            node = node.children[0]
+            // Detach the survivor before releasing its parent's storage. Assigning
+            // directly from node.children[0] can crash in optimized Swift builds.
+            let survivor = node.children.removeFirst()
+            node = survivor
         }
     }
 

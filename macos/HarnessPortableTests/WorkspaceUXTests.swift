@@ -55,6 +55,63 @@ final class WorkspaceUXTests: XCTestCase {
         let restored = WorkspaceStore(); restored.restore(roundTrip)
         XCTAssertEqual(restored.selectedTab(in: restored.activePaneID)?.url, "https://two.test")
     }
+
+    func testRestoringSplitWithMissingConnectionKeepsTheOtherPane() throws {
+        let direct = WorkspaceTab(kind: .direct, url: "http://127.0.0.1:1")
+        let tunnel = WorkspaceTab(kind: .tunnel, profileID: "gone")
+        let layout = WorkspaceLayout(name: "上次工作区", root: .split(.horizontal, [
+            .pane([direct]), .pane([tunnel])
+        ]))
+        let data = try JSONEncoder().encode(layout)
+        let saved = try decodeJSON(WorkspaceLayout.self, from: data)
+        let workspace = WorkspaceStore()
+        workspace.restore(saved, validProfileIDs: [], validDirectURLs: ["http://127.0.0.1:1"])
+
+        XCTAssertEqual(workspace.root.id, saved.root.children[0].id)
+        XCTAssertEqual(workspace.activePaneID, workspace.root.id)
+        XCTAssertEqual(workspace.tabCount, 1)
+        XCTAssertEqual(workspace.selectedTab(in: workspace.activePaneID)?.url, direct.url)
+        XCTAssertTrue(try XCTUnwrap(workspace.captureLayout().tabs.first).active)
+    }
+
+    func testCloseSplitAndLastTabThenReopenEmptySnapshot() throws {
+        let workspace = WorkspaceStore()
+        workspace.openTunnelTab(profileID: "one")
+        let original = try XCTUnwrap(workspace.selectedTab(in: workspace.activePaneID))
+        let second = try XCTUnwrap(workspace.splitPane(workspace.root.id, direction: .right, duplicateTabID: original.id))
+        let duplicate = try XCTUnwrap(workspace.selectedTab(in: second))
+
+        workspace.closeTab(original.id)
+        XCTAssertEqual(workspace.root.id, second)
+        XCTAssertEqual(workspace.selectedTabID(in: second), duplicate.id)
+        workspace.closeTab(duplicate.id)
+        XCTAssertNil(workspace.selectedTabID(in: second))
+        XCTAssertEqual(workspace.tabCount, 0)
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let snapshot = WorkspaceSnapshotStore(url: directory.appendingPathComponent("workspace.json"))
+        snapshot.save(WorkspaceLayout(name: "上次工作区", root: workspace.captureLayout()))
+        let restarted = WorkspaceStore()
+        restarted.restore(try XCTUnwrap(snapshot.load()))
+        XCTAssertEqual(restarted.root.kind, .pane)
+        XCTAssertEqual(restarted.activePaneID, restarted.root.id)
+        XCTAssertEqual(restarted.tabCount, 0)
+        restarted.openTunnelTab(profileID: "new")
+        XCTAssertEqual(restarted.selectedTab(in: restarted.activePaneID)?.profileID, "new")
+    }
+
+    func testClosingSelectedTabMarksItsReplacementInSnapshot() throws {
+        let workspace = WorkspaceStore()
+        workspace.openTunnelTab(profileID: "keep")
+        workspace.openTunnelTab(profileID: "close")
+        workspace.closeTunnelTabs(profileID: "close")
+        let remaining = try XCTUnwrap(workspace.captureLayout().tabs.first)
+        XCTAssertEqual(remaining.profileID, "keep")
+        XCTAssertTrue(remaining.selected)
+        XCTAssertTrue(remaining.active)
+    }
+
     func testSnapshotFileDoesNotReplaceNamedPresets() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
